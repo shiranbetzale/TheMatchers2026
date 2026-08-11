@@ -1,5 +1,32 @@
+const React = require('react');
+
 global.__DEV__ = true;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-jwt-secret';
+
+// Returns undefined-resolving jest.fn()s for any method that isn't explicitly
+// stubbed, so third-party native SDKs (Firebase, Notifee, ...) don't crash
+// tests just because some method they expose wasn't anticipated here.
+function createAutoMock(overrides = {}) {
+  const cache = new Map();
+  return new Proxy(overrides, {
+    get(target, prop) {
+      if (prop in target) return target[prop];
+      if (typeof prop === 'symbol' || prop === 'then') return undefined;
+      if (!cache.has(prop)) {
+        cache.set(prop, jest.fn(() => Promise.resolve(undefined)));
+      }
+      return cache.get(prop);
+    },
+  });
+}
+
+const passthroughComponent = displayName => {
+  const Component = ({children, ...props}) =>
+    React.createElement(displayName, props, children);
+  Component.displayName = displayName;
+  return Component;
+};
 
 jest.mock('react-native-gesture-handler', () => ({}));
 
@@ -8,14 +35,158 @@ jest.mock('react-native-bootsplash', () => ({
 }));
 
 jest.mock('react-native-reanimated', () => {
-  const React = require('react');
+  const RNReact = require('react');
 
   return {
-    View: ({children, ...props}) => React.createElement('View', props, children),
+    View: ({children, ...props}) => RNReact.createElement('View', props, children),
     createAnimatedComponent: component => component,
     default: {
-      View: ({children, ...props}) => React.createElement('View', props, children),
+      View: ({children, ...props}) => RNReact.createElement('View', props, children),
       createAnimatedComponent: component => component,
     },
+  };
+});
+
+jest.mock('@react-native-async-storage/async-storage', () => {
+  const {createAsyncStorage} = require('@react-native-async-storage/async-storage/jest');
+  return createAsyncStorage('legacy');
+});
+
+jest.mock('@react-native-firebase/app', () => {
+  const appInstance = createAutoMock();
+  return {
+    __esModule: true,
+    default: {
+      apps: [],
+      initializeApp: jest.fn(() => appInstance),
+      app: jest.fn(() => appInstance),
+    },
+    getApp: jest.fn(() => appInstance),
+  };
+});
+
+jest.mock('@react-native-firebase/analytics', () => {
+  const instance = createAutoMock();
+  return {__esModule: true, default: jest.fn(() => instance)};
+});
+
+jest.mock('@react-native-firebase/crashlytics', () => {
+  const instance = createAutoMock();
+  return {__esModule: true, default: jest.fn(() => instance)};
+});
+
+jest.mock('@react-native-firebase/auth', () => {
+  const instance = createAutoMock({currentUser: null});
+  return {
+    __esModule: true,
+    default: jest.fn(() => instance),
+    FirebaseAuthTypes: {},
+  };
+});
+
+jest.mock('@react-native-firebase/messaging', () => {
+  const messagingInstance = createAutoMock();
+  return {
+    __esModule: true,
+    getMessaging: jest.fn(() => messagingInstance),
+    getToken: jest.fn(() => Promise.resolve('mock-fcm-token')),
+    getInitialNotification: jest.fn(() => Promise.resolve(null)),
+    hasPermission: jest.fn(() => Promise.resolve(1)),
+    onMessage: jest.fn(() => () => {}),
+    onNotificationOpenedApp: jest.fn(() => () => {}),
+    onTokenRefresh: jest.fn(() => () => {}),
+    registerDeviceForRemoteMessages: jest.fn(() => Promise.resolve()),
+    requestPermission: jest.fn(() => Promise.resolve(1)),
+    setBackgroundMessageHandler: jest.fn(),
+    AuthorizationStatus: {AUTHORIZED: 1, DENIED: 0, NOT_DETERMINED: -1, PROVISIONAL: 2},
+    FirebaseMessagingTypes: {},
+  };
+});
+
+jest.mock('@notifee/react-native', () => ({
+  __esModule: true,
+  default: createAutoMock({
+    createChannel: jest.fn(() => Promise.resolve('mock-channel-id')),
+    onForegroundEvent: jest.fn(() => () => {}),
+    onBackgroundEvent: jest.fn(),
+  }),
+  AndroidImportance: {HIGH: 4, DEFAULT: 3, LOW: 2, MIN: 1, NONE: 0},
+  EventType: {
+    DISMISSED: 0,
+    PRESS: 1,
+    ACTION_PRESS: 2,
+    DELIVERED: 3,
+    TRIGGER_NOTIFICATION_CREATED: 4,
+  },
+}));
+
+jest.mock('react-native-device-info', () => {
+  const mock = {
+    getSystemName: jest.fn(() => 'iOS'),
+    getSystemVersion: jest.fn(() => '17'),
+    hasNotch: jest.fn(() => false),
+    isTablet: jest.fn(() => false),
+    getUniqueId: jest.fn(() => 'mock-device-id'),
+    getVersion: jest.fn(() => '0.0.1'),
+    getBuildNumber: jest.fn(() => '1'),
+  };
+  return {__esModule: true, default: mock, ...mock};
+});
+
+jest.mock('react-native-localize', () => ({
+  getLocales: jest.fn(() => [
+    {languageCode: 'he', countryCode: 'IL', isRTL: true, languageTag: 'he-IL'},
+  ]),
+  findBestAvailableLanguage: jest.fn(() => ({languageTag: 'he', isRTL: true})),
+  getCountry: jest.fn(() => 'IL'),
+  getTimeZone: jest.fn(() => 'Asia/Jerusalem'),
+  usesMetricSystem: jest.fn(() => true),
+}));
+
+jest.mock('react-native-date-picker', () => ({
+  __esModule: true,
+  default: props => React.createElement('DatePicker', props),
+}));
+
+jest.mock('@ptomasroos/react-native-multi-slider', () => ({
+  __esModule: true,
+  default: props => React.createElement('MultiSlider', props),
+}));
+
+jest.mock('react-native-image-picker', () => {
+  const emptyResult = {assets: []};
+  const respond = (options, callback) => {
+    if (typeof callback === 'function') {
+      callback(emptyResult);
+      return undefined;
+    }
+    return Promise.resolve(emptyResult);
+  };
+  return {
+    launchCamera: jest.fn(respond),
+    launchImageLibrary: jest.fn(respond),
+  };
+});
+
+jest.mock('react-native-safe-area-context', () => {
+  const insets = {top: 0, right: 0, bottom: 0, left: 0};
+  return {
+    SafeAreaProvider: ({children}) => children,
+    SafeAreaView: passthroughComponent('SafeAreaView'),
+    useSafeAreaInsets: () => insets,
+    initialWindowMetrics: {insets, frame: {x: 0, y: 0, width: 0, height: 0}},
+  };
+});
+
+jest.mock('react-native-screens', () => {
+  const Passthrough = ({children}) => children;
+  return {
+    enableScreens: jest.fn(),
+    enableFreeze: jest.fn(),
+    screensEnabled: jest.fn(() => false),
+    Screen: Passthrough,
+    ScreenContainer: Passthrough,
+    ScreenStack: Passthrough,
+    NativeScreen: Passthrough,
   };
 });
