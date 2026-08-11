@@ -26,7 +26,18 @@ const {startMeetingReminderScheduler} = require('./services/meetingReminders');
 const app = express();
 const PORT = process.env.PORT || 4000;
 
-app.use(cors());
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map(origin => origin.trim())
+  .filter(Boolean);
+
+app.use(
+  cors(
+    allowedOrigins.length > 0
+      ? {origin: allowedOrigins}
+      : undefined,
+  ),
+);
 app.use(express.json());
 if (morgan) {
   app.use(morgan('dev'));
@@ -34,6 +45,16 @@ if (morgan) {
 
 app.use((req, res, next) => {
   const startedAt = Date.now();
+  const originalJson = res.json.bind(res);
+
+  res.json = body => {
+    if (res.statusCode >= 400 && body && typeof body === 'object') {
+      res.locals.errorMessage =
+        res.locals.errorMessage || body.message || body.error;
+    }
+
+    return originalJson(body);
+  };
 
   res.on('finish', () => {
     if (req.path === '/health' || req.path.startsWith('/api/logs')) {
@@ -41,13 +62,18 @@ app.use((req, res, next) => {
     }
 
     if (req.method !== 'GET' || res.statusCode >= 400) {
+      const errorMessage = res.locals.errorMessage;
+
       addLog({
         action: `${req.method} ${req.originalUrl}`,
-        message: `Status ${res.statusCode}`,
+        message: errorMessage
+          ? `Status ${res.statusCode} · ${errorMessage}`
+          : `Status ${res.statusCode}`,
         user: req.user,
         metadata: {
           statusCode: res.statusCode,
           durationMs: Date.now() - startedAt,
+          errorMessage: errorMessage || undefined,
         },
       });
     }
@@ -84,6 +110,8 @@ app.use((req, res) => {
 app.use((err, _req, res, _next) => {
   console.error(err);
   const status = err.status || (err.code === 11000 ? 409 : 500);
+
+  res.locals.errorMessage = err.message || 'Unexpected error';
 
   res.status(status).json({
     error: 'server_error',
