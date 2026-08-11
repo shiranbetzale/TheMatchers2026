@@ -4,8 +4,12 @@ const {listLogs} = require('../services/logStore');
 
 const router = express.Router();
 
-router.get('/', requireAuth(['admin']), (_req, res) => {
-  res.json({logs: listLogs()});
+router.get('/', requireAuth(['admin']), async (_req, res, next) => {
+  try {
+    res.json({logs: await listLogs()});
+  } catch (error) {
+    next(error);
+  }
 });
 
 module.exports = router;

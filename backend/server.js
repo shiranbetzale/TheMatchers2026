@@ -75,6 +75,8 @@ app.use((req, res, next) => {
           durationMs: Date.now() - startedAt,
           errorMessage: errorMessage || undefined,
         },
+      }).catch(err => {
+        console.error('[server] Failed to write request log', err);
       });
     }
   });
