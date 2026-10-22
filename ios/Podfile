@@ -47,8 +47,27 @@ target 'TheMatchers' do
       # :ccache_enabled => true
     )
 
+    # With pnpm, CocoaPods can't strip header_mappings_dir from symlinked pod
+    # paths, so the public headers of worklets/reanimated were copied to
+    # "../../.pnpm/..." instead of into the framework. Recompute the path.
+    pnpm_header_dir = %r{\A\$\(PUBLIC_HEADERS_FOLDER_PATH\)/(?:\.\./)+\.pnpm/.*?/node_modules/react-native-(?:worklets|reanimated)/(?:Common/cpp|apple)/(?:worklets|reanimated)(?:/(.*))?\z}
+    installer.pods_project.targets.each do |target|
+      target.build_phases.each do |phase|
+        next unless phase.is_a?(Xcodeproj::Project::Object::PBXCopyFilesBuildPhase)
+        match = pnpm_header_dir.match(phase.dst_path.to_s)
+        next unless match
+        phase.dst_path = ['$(PUBLIC_HEADERS_FOLDER_PATH)', match[1]].compact.join('/')
+      end
+    end
+
     installer.pods_project.targets.each do |target|
       target.build_configurations.each do |build_config|
+        # Xcode drops support for old deployment targets, and many pods still
+        # declare 9.0-13.0, so raise them to the app's minimum.
+        current_target = build_config.build_settings['IPHONEOS_DEPLOYMENT_TARGET']
+        if current_target.nil? || Gem::Version.new(current_target) < Gem::Version.new(min_ios_version_supported)
+          build_config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = min_ios_version_supported
+        end
         build_config.build_settings['CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES'] = 'YES'
         header_search_paths = build_config.build_settings['HEADER_SEARCH_PATHS'] ||= ['$(inherited)']
         react_native_dependencies_headers = '"$(PODS_ROOT)/ReactNativeDependencies/framework/packages/react-native/ReactNativeDependencies.xcframework/Headers"'
