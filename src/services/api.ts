@@ -1,39 +1,20 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 
 import {API_BASE_URL, APP_ENV} from '../config/environment';
-import {hideGlobalLoader, showGlobalLoader} from '../utils/LoadingManager';
-import {showGlobalError} from '../utils/MessageManager';
+import {isNetworkError} from './api.helpers';
+import './api.type';
+import {loadAuthToken} from './api.authToken';
+import {startLoading, stopLoading} from './api.loader';
+import {showNetworkError} from './api.networkError';
 
-export const API_TOKEN_KEY = 'authToken';
+export {API_TOKEN_KEY} from './api.authToken';
+export {setApiAuthToken, clearApiAuthToken} from './api.authToken';
+export {enableGlobalApiLoader} from './api.loader';
 
 const REQUEST_TIMEOUT_MS = 20000;
 const BACKEND_WARMUP_TIMEOUT_MS = 60000;
 
-let activeRequests = 0;
-let isLoaderVisible = false;
-let isGlobalLoaderEnabled = false;
-let cachedAuthToken: string | null | undefined;
-let authTokenLoadPromise: Promise<string | null> | null = null;
 let backendWarmupPromise: Promise<void> | null = null;
-let lastNetworkErrorAt = 0;
-
-const NETWORK_ERROR_DEBOUNCE_MS = 3000;
-
-const isNetworkError = (error: any) =>
-  !error?.response &&
-  (error?.code === 'ERR_NETWORK' || error?.message === 'Network Error');
-
-const showNetworkError = () => {
-  const now = Date.now();
-
-  if (now - lastNetworkErrorAt < NETWORK_ERROR_DEBOUNCE_MS) {
-    return;
-  }
-
-  lastNetworkErrorAt = now;
-  showGlobalError('noInternetConnection');
-};
 
 if (__DEV__) {
   console.log('API environment:', APP_ENV, API_BASE_URL);
@@ -43,15 +24,6 @@ const api = axios.create({
   baseURL: API_BASE_URL,
   timeout: REQUEST_TIMEOUT_MS,
 });
-
-export const enableGlobalApiLoader = () => {
-  isGlobalLoaderEnabled = true;
-
-  if (activeRequests > 0 && !isLoaderVisible) {
-    isLoaderVisible = true;
-    showGlobalLoader();
-  }
-};
 
 export const warmBackend = () => {
   if (!backendWarmupPromise) {
@@ -70,72 +42,6 @@ export const warmBackend = () => {
 
   return backendWarmupPromise;
 };
-
-const loadAuthToken = async () => {
-  if (cachedAuthToken !== undefined) {
-    return cachedAuthToken;
-  }
-
-  if (!authTokenLoadPromise) {
-    authTokenLoadPromise = AsyncStorage.getItem(API_TOKEN_KEY).then(token => {
-      cachedAuthToken = token;
-      authTokenLoadPromise = null;
-      return token;
-    });
-  }
-
-  return authTokenLoadPromise;
-};
-
-export const setApiAuthToken = async (token: string) => {
-  cachedAuthToken = token;
-  authTokenLoadPromise = null;
-  await AsyncStorage.setItem(API_TOKEN_KEY, token);
-};
-
-export const clearApiAuthToken = async () => {
-  cachedAuthToken = null;
-  authTokenLoadPromise = null;
-  await AsyncStorage.removeItem(API_TOKEN_KEY);
-};
-
-const startLoading = () => {
-  activeRequests += 1;
-
-  if (!isGlobalLoaderEnabled || isLoaderVisible) {
-    return true;
-  }
-
-  isLoaderVisible = true;
-  showGlobalLoader();
-  return true;
-};
-
-const stopLoading = () => {
-  activeRequests = Math.max(activeRequests - 1, 0);
-
-  if (activeRequests !== 0) {
-    return;
-  }
-
-  if (isLoaderVisible) {
-    isLoaderVisible = false;
-    hideGlobalLoader();
-  }
-};
-
-declare module 'axios' {
-  export interface InternalAxiosRequestConfig {
-    skipLoader?: boolean;
-    skipAuthToken?: boolean;
-    usesGlobalLoader?: boolean;
-  }
-
-  export interface AxiosRequestConfig {
-    skipLoader?: boolean;
-    skipAuthToken?: boolean;
-  }
-}
 
 api.interceptors.request.use(
   async config => {

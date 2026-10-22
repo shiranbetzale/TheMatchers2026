@@ -2,8 +2,11 @@ apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
 
+def defaultNodeExecutable = file("/opt/homebrew/bin/node").exists() ? "/opt/homebrew/bin/node" : "node"
+
 if (file("google-services.json").exists()) {
     apply plugin: "com.google.gms.google-services"
+    apply plugin: "com.google.firebase.crashlytics"
 }
 
 /**
@@ -29,7 +32,7 @@ react {
 
     /* Bundling */
     //   A list containing the node command and its flags. Default is just 'node'.
-    // nodeExecutableAndArgs = ["node"]
+    nodeExecutableAndArgs = [System.getenv("NODE_BINARY") ?: defaultNodeExecutable]
     //
     //   The command to run when bundling. By default is 'bundle'
     // bundleCommand = "ram-bundle"

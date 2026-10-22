@@ -1,4 +1,1 @@
-export type Step2ScreenType = {
-  onPress: () => void;
-  text: string;
-};
+export type Step2ScreenType = {};

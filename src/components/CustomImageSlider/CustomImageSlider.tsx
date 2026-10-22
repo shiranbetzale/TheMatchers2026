@@ -2,6 +2,8 @@ import React, {useState} from 'react';
 import {
   Image,
   LayoutChangeEvent,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   SafeAreaView,
   ScrollView,
   Text,
@@ -21,7 +23,9 @@ const CustomImageSlider = (props: CustomImageSliderType) => {
   const [viewport, setViewport] = useState({width: 1, height: 1});
   const [active, setActive] = useState(0);
 
-  const onScrollChange = ({nativeEvent}: any) => {
+  const onScrollChange = ({
+    nativeEvent,
+  }: NativeSyntheticEvent<NativeScrollEvent>) => {
     const slide = Math.round(
       nativeEvent.contentOffset.x / nativeEvent.layoutMeasurement.width,
     );

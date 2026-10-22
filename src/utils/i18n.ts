@@ -35,7 +35,9 @@ const languageDetector = {
 
       callback(getDeviceLanguage());
     } catch (err) {
-      console.log('Language detection error', err);
+      if (__DEV__) {
+        console.log('Language detection error', err);
+      }
       callback('he');
     }
   },

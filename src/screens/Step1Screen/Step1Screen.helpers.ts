@@ -1,0 +1,63 @@
+export const hasCandidateInput = (values: Record<string, string>) =>
+  Object.entries(values).some(([key, value]) => {
+    if (key === 'phone' || key.endsWith('OptionId')) {
+      return false;
+    }
+
+    return String(value || '').trim().length > 0;
+  });
+
+export const getGenderDependentResetValues = () => ({
+  status: '',
+  statusOptionId: '',
+  countOfChildren: '',
+  hasChildCustody: '',
+  childCustody: '',
+  typeOfHeadCover: '',
+  typeOfHeadCoverOptionId: '',
+  hashkafa: '',
+  hashkafaOptionId: '',
+  hozerBitshoveAge: '',
+  isGer: '',
+  isCohen: '',
+  whatWorks: '',
+  whatWorksOptionId: '',
+  isServedInArmy: '',
+  isNationalService: '',
+  smallYeshiva: '',
+  BigYeshiva: '',
+  kibutz: '',
+  colel: '',
+  nameOfWork: '',
+  whatLearning: '',
+  education: '',
+  highSchoolName: '',
+  seminarName: '',
+  beardType: '',
+  beardTypeOptionId: '',
+  clothes: '',
+  clothesOptionId: '',
+  matchStatus: '',
+  matchStatusOptionId: '',
+  matchCountOfChildren: '',
+  matchHashkafa: '',
+  matchHashkafaOptionId: '',
+  matchIsWantSmoker: '',
+  matchIsWantCohen: '',
+  matchIsGer: '',
+  matchIsHozerBitshuva: '',
+  matchIsVaccinatedCorona: '',
+  matchIsWantNationalService: '',
+  matchIsWantArmy: '',
+  matchIsWantOrphan: '',
+  matchIsWantDivorcedParents: '',
+  matchIsDrivingLicense: '',
+  matchWhatWorks: '',
+  matchWhatWorksOptionId: '',
+  matchEducation: '',
+  matchEducationOptionId: '',
+  matchBeardType: '',
+  matchBeardTypeOptionId: '',
+  matchClothes: '',
+  matchClothesOptionId: '',
+});

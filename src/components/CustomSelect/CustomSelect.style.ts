@@ -1,6 +1,6 @@
 import {Dimensions, StyleSheet} from 'react-native';
 import Colors from '../../utils/Colors';
-import {FontsStyle} from '../../utils/FontsStyle';
+import {FontSize, FontsStyle} from '../../utils/FontsStyle';
 import GeneralStyle from '../../utils/GeneralStyle';
 import SharedStyles from '../../utils/SharedStyles';
 
@@ -64,11 +64,6 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: Colors.surfaceMuted,
   },
-  clearButtonText: {
-    ...FontsStyle.text,
-    color: Colors.inkMuted,
-    lineHeight: 20,
-  },
   labelWrapper: {
     width: '42%',
     minWidth: GeneralStyle.size.label,
@@ -117,6 +112,8 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   optionText: {
-    ...FontsStyle.text,
+    ...FontsStyle.subTitle,
+    color: Colors.darkGreen,
+    fontSize: FontSize.body,
   },
 });

@@ -1,7 +1,15 @@
 import React, {useState} from 'react';
 import CustomButton from '../CustomButton/CustomButton';
 import CustomModal from '../CustomModal/CustomModal';
-import {Dimensions, Image, ScrollView, Text, View} from 'react-native';
+import {
+  Dimensions,
+  Image,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  ScrollView,
+  Text,
+  View,
+} from 'react-native';
 import {styles} from './ImagePreviewModal.style';
 import {useLanguage} from '../../utils/LanguageProvider';
 import CloseIcon from '../CloseIcon/CloseIcon';
@@ -20,7 +28,9 @@ const ImagePreviewModal = (props: ImagePreviewModalProps) => {
   const {t} = useLanguage();
   const [activeIndex, setActiveIndex] = useState(initialIndex);
 
-  const handleScroll = ({nativeEvent}: any) => {
+  const handleScroll = ({
+    nativeEvent,
+  }: NativeSyntheticEvent<NativeScrollEvent>) => {
     const nextIndex = Math.round(nativeEvent.contentOffset.x / width);
     if (nextIndex !== activeIndex) {
       setActiveIndex(nextIndex);

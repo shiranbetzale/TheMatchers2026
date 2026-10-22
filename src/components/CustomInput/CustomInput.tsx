@@ -1,17 +1,12 @@
-import React, {useEffect, useMemo, useState} from 'react';
-import CustomButton from '../CustomButton/CustomButton';
-import {TextInput, View, Text} from 'react-native';
+import React, {useEffect, useState} from 'react';
+import {TextInput, View} from 'react-native';
 import CustomText from '../CustomText/CustomText';
 import {styles} from './CustomInput.style';
 import {CustomInputType} from './CustomInput.type';
 import {useLanguage} from '../../utils/LanguageProvider';
 import Colors from '../../utils/Colors';
-
-const formatDigitsWithCommas = (value: unknown) => {
-  const digits = String(value || '').replace(/\D+/g, '');
-
-  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-};
+import {formatDigitsWithCommas} from './CustomInput.helpers';
+import SecureToggleButton from './SecureToggleButton';
 
 const CustomInput = (props: CustomInputType) => {
   const {
@@ -39,10 +34,6 @@ const CustomInput = (props: CustomInputType) => {
   const {isRTL, t} = useLanguage();
   const [isSecure, setIsSecure] = useState(secureTextEntry);
   const showToggle = allowToggleSecure && secureTextEntry;
-  const toggleText = useMemo(
-    () => (isRTL ? (isSecure ? '👁️' : '👁️‍🗨️') : isSecure ? '👁️' : '👁️‍🗨️'),
-    [isSecure, isRTL],
-  );
   useEffect(() => {
     setIsSecure(secureTextEntry);
   }, [secureTextEntry]);
@@ -144,14 +135,12 @@ const CustomInput = (props: CustomInputType) => {
         <View style={styles.inputWrapper}>
           {inputElement}
           {showToggle && (
-            <CustomButton
-              unstyled
+            <SecureToggleButton
               testID={`${resolvedTestID}-toggle-secure`}
-              accessibilityLabel={isSecure ? 'showPassword' : 'hidePassword'}
-              onPress={() => setIsSecure(prev => !prev)}
-              style={[styles.toggleSecure, isRTL && styles.toggleSecureRtl]}>
-              <Text style={styles.toggleSecureText}>{toggleText}</Text>
-            </CustomButton>
+              isRTL={isRTL}
+              isSecure={isSecure}
+              onToggle={() => setIsSecure(prev => !prev)}
+            />
           )}
           {errorElement}
         </View>

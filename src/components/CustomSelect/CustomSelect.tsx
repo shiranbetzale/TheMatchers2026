@@ -1,12 +1,15 @@
-import React, {useEffect, useState} from 'react';
+import React from 'react';
 import CustomButton from '../CustomButton/CustomButton';
 import CustomModal from '../CustomModal/CustomModal';
-import {GestureResponderEvent, ScrollView, Text, View} from 'react-native';
+import CloseIcon from '../CloseIcon/CloseIcon';
+import {View} from 'react-native';
 import {styles} from './CustomSelect.style';
 import {CustomSelectType} from './CustomSelect.type';
 import CustomText from '../CustomText/CustomText';
-import {Option} from '../../utils/FormFields.type';
+import Colors from '../../utils/Colors';
 import {useLanguage} from '../../utils/LanguageProvider';
+import {useSelectState} from './useSelectState';
+import SelectOptionsList from './SelectOptionsList';
 
 const CustomSelect = (props: CustomSelectType) => {
   const {
@@ -20,70 +23,21 @@ const CustomSelect = (props: CustomSelectType) => {
     value,
   } = props;
   const {isRTL, t} = useLanguage();
-  const [isOpen, setIsOpen] = useState(false);
-  const [selectedOption, setSelectedOption] = useState<Option | undefined>();
   const isColumnLayout = layout === 'column';
-  const selectedValue = String(value || '');
-  const canClear = Boolean(allowClear && isEditable && selectedValue);
-  const displayOption =
-    selectedValue && selectedOption
-      ? selectedOption
-      : options.find(option => {
-          const genderLabelValues = option.genderLabels
-            ? Object.values(option.genderLabels)
-            : [];
+  const canClear = Boolean(allowClear && isEditable && String(value || ''));
 
-          return (
-            String(option.id) === selectedValue ||
-            option.label === selectedValue ||
-            option.originalLabel === selectedValue ||
-            option.name === selectedValue ||
-            genderLabelValues.includes(selectedValue)
-          );
-        });
-
-  useEffect(() => {
-    if (!selectedValue) {
-      setSelectedOption(undefined);
-    }
-  }, [selectedValue]);
-
-  const handleSelect = (option: Option) => {
-    setSelectedOption(option);
-    onSelect(option);
-    setIsOpen(false);
-  };
-
-  const handleClear = (event: GestureResponderEvent) => {
-    event.stopPropagation();
-    setSelectedOption(undefined);
-    onSelect(undefined);
-    setIsOpen(false);
-  };
+  const {isOpen, setIsOpen, displayOption, handleSelect, handleClear} =
+    useSelectState({value, options, onSelect});
 
   const optionsList = (
-    <ScrollView
-      showsVerticalScrollIndicator={false}
-      keyboardShouldPersistTaps="always">
-      {options.map(option => (
-        <CustomButton
-          unstyled
-          accessibilityLabel={`${t(text)}: ${t(option.label)}`}
-          accessibilityRole="radio"
-          accessibilityState={{selected: option === displayOption}}
-          key={`${option.name}_${option.id}_${option.value || option.label}`}
-          style={styles.option}
-          onPress={() => handleSelect(option)}>
-          <CustomText
-            text={option.label}
-            customStyle={[
-              styles.optionText,
-              isRTL ? styles.textRight : styles.textLeft,
-            ]}
-          />
-        </CustomButton>
-      ))}
-    </ScrollView>
+    <SelectOptionsList
+      options={options}
+      text={text}
+      isRTL={isRTL}
+      t={t}
+      displayOption={displayOption}
+      onSelect={handleSelect}
+    />
   );
 
   return (
@@ -138,7 +92,7 @@ const CustomSelect = (props: CustomSelectType) => {
               hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
               style={styles.clearButton}
               onPress={handleClear}>
-              <Text style={styles.clearButtonText}>x</Text>
+              <CloseIcon color={Colors.inkMuted} size={14} />
             </CustomButton>
           )}
         </View>

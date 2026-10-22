@@ -1,0 +1,24 @@
+export type BackendProfile = Record<string, unknown> & {
+  _id?: string;
+  id?: string;
+  fullName?: string;
+  name?: string;
+  age?: string | number;
+  height?: string | number;
+  hight?: string | number;
+  gender?: string | number;
+  status?: string;
+  maritalStatus?: string;
+  familyStatus?: string;
+  relationshipStatus?: string;
+  archivedReason?: string;
+  countOfChildren?: string | number;
+  images?: unknown;
+  meetingStatus?: string;
+  meetingTime?: string | number;
+  matcherMail?: string;
+  matcherName?: string;
+  mail?: string;
+  city?: string;
+  partnerName?: string;
+};

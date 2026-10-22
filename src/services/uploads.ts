@@ -71,11 +71,15 @@ export const uploadProfileImages = async (images: unknown) => {
     } as any);
   });
 
-  const response = await api.post('/api/uploads/profile-images', formData, {
-    headers: {
-      'Content-Type': 'multipart/form-data',
+  const response = await api.post<{urls?: unknown[]}>(
+    '/api/uploads/profile-images',
+    formData,
+    {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
     },
-  });
+  );
   const uploadedUrls = Array.isArray(response.data?.urls)
     ? response.data.urls.map((url: unknown) => String(url)).filter(Boolean)
     : [];

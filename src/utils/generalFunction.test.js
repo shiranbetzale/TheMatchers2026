@@ -20,6 +20,9 @@ const {
   normalizeMeetingTime,
   normalizeProfileStatus,
   mapProfileToCard,
+  formatHebrewDate,
+  calculateAge,
+  getDateBefore,
 } = require('./generalFunction');
 
 describe('generalFunction utilities', () => {
@@ -162,6 +165,38 @@ describe('generalFunction utilities', () => {
       meetingTime: '08:05',
       partnerOutsideApp: true,
     });
+  });
+
+  it('converts well-known Gregorian dates to their Hebrew calendar equivalent', () => {
+    // 1 Tishrei 5784 (Rosh Hashana) fell on 16 September 2023.
+    expect(formatHebrewDate(new Date(2023, 8, 16))).toBe('א תשרי תשפד');
+    // 2 Tishrei 5784, the second day of Rosh Hashana.
+    expect(formatHebrewDate(new Date(2023, 8, 17))).toBe('ב תשרי תשפד');
+    // 10 Tishrei 5784 (Yom Kippur).
+    expect(formatHebrewDate(new Date(2023, 8, 25))).toBe('י תשרי תשפד');
+  });
+
+  it('calculates whole-year age, accounting for a birthday not yet reached this year', () => {
+    const realDate = Date;
+    global.Date = class extends realDate {
+      constructor(...args) {
+        if (args.length === 0) {
+          return new realDate(2024, 5, 15); // fixed "today": 15 June 2024
+        }
+        return new realDate(...args);
+      }
+    };
+
+    expect(calculateAge(new Date(2000, 0, 1))).toBe(24); // birthday already passed
+    expect(calculateAge(new Date(2000, 11, 31))).toBe(23); // birthday not reached yet
+
+    global.Date = realDate;
+  });
+
+  it('getDateBefore subtracts whole years from today', () => {
+    const now = new Date();
+    const result = getDateBefore(18);
+    expect(result.getFullYear()).toBe(now.getFullYear() - 18);
   });
 
   it('opens a mailto link only when the device can handle it', async () => {

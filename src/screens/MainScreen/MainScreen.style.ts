@@ -33,24 +33,6 @@ export const styles = {
     fontSize: FontSize.caption,
     textAlign: 'center',
   } satisfies TextStyle,
-  heroStats: {
-    alignItems: 'stretch',
-    justifyContent: 'space-between',
-    gap: GeneralStyle.spacing.xs,
-  } satisfies ViewStyle,
-  heroStat: {
-    flex: 1,
-    minWidth: 0,
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    gap: 2,
-    paddingVertical: GeneralStyle.spacing.sm,
-    paddingHorizontal: GeneralStyle.spacing.xs,
-    borderWidth: 1,
-    borderColor: Colors.borderSoft,
-    borderRadius: GeneralStyle.radius.md,
-    backgroundColor: Colors.champagne,
-  } satisfies ViewStyle,
   sectionHeader: {
     marginTop: GeneralStyle.spacing.xs,
     marginBottom: GeneralStyle.spacing.xs,
@@ -84,23 +66,6 @@ export const styles = {
   heroSubTitle: {
     ...FontsStyle.text,
     color: Colors.slate,
-  } satisfies TextStyle,
-  heroStatValue: {
-    ...FontsStyle.menuTitle,
-    color: Colors.color1,
-    fontSize: FontSize.heading,
-    lineHeight: 28,
-    height: 28,
-    textAlign: 'center',
-  } satisfies TextStyle,
-  heroStatLabel: {
-    ...FontsStyle.text,
-    color: Colors.darkGreen,
-    fontSize: FontSize.caption,
-    lineHeight: 20,
-    minHeight: 40,
-    textAlign: 'center',
-    textAlignVertical: 'top',
   } satisfies TextStyle,
   sectionTitle: {
     ...FontsStyle.menuTitle,

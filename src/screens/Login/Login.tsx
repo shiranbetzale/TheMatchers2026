@@ -1,9 +1,5 @@
-import React, {useEffect, useMemo, useState} from 'react';
-import {AxiosError} from 'axios';
-import {FirebaseAuthTypes} from '@react-native-firebase/auth';
-import {CommonActions, useNavigation} from '@react-navigation/native';
-import {StackNavigationProp} from '@react-navigation/stack';
-import {Platform, Text, View} from 'react-native';
+import React from 'react';
+import {Text, View} from 'react-native';
 
 import HomeScreen from '../HomeScreen/HomeScreen';
 import WhiteCard from '../../components/WhiteCard/WhiteCard';
@@ -11,486 +7,43 @@ import CustomText from '../../components/CustomText/CustomText';
 import CustomInput from '../../components/CustomInput/CustomInput';
 import CustomButton from '../../components/CustomButton/CustomButton';
 import CustomTab from '../../components/CustomTab/CustomTab';
+import GlobeSvg from '../../assets/images/globe.svg';
 
 import {styles} from './Login.style';
-import {RootStackParamList} from '../../components/MainStackNavigation/MainStackNavigation.type';
 import {useLanguage} from '../../utils/LanguageProvider';
-import {useMessage} from '../../utils/MessageProvider';
-import {
-  UserRole,
-  getSessionRole,
-  getSessionUser,
-  isSessionValid,
-  saveSession,
-} from '../../services/session';
-import {registerForPushNotifications} from '../../services/pushNotifications';
-import {
-  loginWithPassword,
-  sendCandidateCode,
-  sendCandidateVoiceCode,
-  verifyCandidateCode,
-  verifyCandidateFallbackCode,
-  verifyCandidateVoiceCode,
-} from '../../services/auth';
-import {warmBackend} from '../../services/api';
-import {
-  getFirebasePhoneErrorKey,
-  getFirebasePhoneFallbackMessage,
-  showCandidateAuthError,
-} from './Login.helpers';
+import Colors from '../../utils/Colors';
 import LoginModals from './LoginModals';
-
-type LoginMode = 'matchmaker' | 'candidate';
+import {useLoginState} from './useLoginState';
+import {useLoginSubmit} from './useLoginSubmit';
+import {useCandidateVerification} from './useCandidateVerification';
 
 const Login = () => {
-  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>();
   const {t, language, isRTL} = useLanguage();
-  const {showMessage} = useMessage();
+  const state = useLoginState();
+  const {
+    langModalVisible,
+    setLangModalVisible,
+    isSubmitting,
+    mobile,
+    setMobile,
+    password,
+    setPassword,
+    matchmakerCode,
+    setMatchmakerCode,
+    candidateCode,
+    setCandidateCode,
+    candidateCodeModalVisible,
+    isCandidateFallbackCode,
+    resendCooldown,
+    tabs,
+    activeTab,
+    isMatchmakerLogin,
+    handleTabPress,
+  } = state;
 
-  const [activeMode, setActiveMode] = useState<LoginMode>('matchmaker');
-  const [langModalVisible, setLangModalVisible] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const [mobile, setMobile] = useState('');
-  const [password, setPassword] = useState('');
-  const [matchmakerCode, setMatchmakerCode] = useState('');
-  const [candidateCode, setCandidateCode] = useState('');
-  const [candidateCodeModalVisible, setCandidateCodeModalVisible] =
-    useState(false);
-  const [pendingCandidatePhone, setPendingCandidatePhone] = useState('');
-  const [pendingMatchmakerPhone, setPendingMatchmakerPhone] = useState('');
-  const [isCandidateFallbackCode, setIsCandidateFallbackCode] = useState(false);
-  const [isCandidateVoiceCode, setIsCandidateVoiceCode] = useState(false);
-  const [resendCooldown, setResendCooldown] = useState(0);
-  const [candidateConfirmation, setCandidateConfirmation] =
-    useState<FirebaseAuthTypes.ConfirmationResult | null>(null);
-
-  const tabModes = useMemo<LoginMode[]>(() => ['matchmaker', 'candidate'], []);
-
-  const tabs = useMemo(
-    () =>
-      tabModes.map(mode => ({
-        label: mode === 'matchmaker' ? 'matchmakerTab' : 'shidduchTab',
-      })),
-    [tabModes],
-  );
-
-  const activeTab = tabModes.indexOf(activeMode);
-  const isMatchmakerLogin = activeMode === 'matchmaker';
-
-  useEffect(() => {
-    if (resendCooldown <= 0) {
-      return;
-    }
-
-    const timeout = setTimeout(
-      () => setResendCooldown(current => Math.max(0, current - 1)),
-      1000,
-    );
-
-    return () => clearTimeout(timeout);
-  }, [resendCooldown]);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    void warmBackend();
-
-    const redirectActiveSession = async () => {
-      const validSession = await isSessionValid();
-
-      if (!isMounted || !validSession) {
-        return;
-      }
-
-      const [sessionRole, sessionUser] = await Promise.all([
-        getSessionRole(),
-        getSessionUser(),
-      ]);
-
-      if (!isMounted) {
-        return;
-      }
-
-      navigation.dispatch(
-        CommonActions.reset({
-          index: 0,
-          routes:
-            sessionRole === 'user'
-              ? [
-                  {
-                    name: 'Wizard',
-                    params: {
-                      mode: 'create',
-                      resetToken: Date.now(),
-                      candidatePhone: sessionUser?.phone,
-                    },
-                  },
-                ]
-              : [{name: 'MainScreen'}],
-        }),
-      );
-    };
-
-    redirectActiveSession();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [navigation]);
-
-  const handleTabPress = (index: number) => {
-    const nextMode = tabModes[index];
-
-    if (!nextMode) {
-      return;
-    }
-
-    setActiveMode(nextMode);
-
-    setPassword('');
-    setMatchmakerCode('');
-    setIsCandidateVoiceCode(false);
-  };
-
-  const handleLoginApp = async () => {
-    if (isSubmitting) {
-      return;
-    }
-
-    const cleanMobile = mobile.trim();
-    const cleanPassword = password.trim();
-    const cleanMatchmakerCode = matchmakerCode.trim();
-
-    const requiredSecret = isMatchmakerLogin
-      ? cleanPassword
-      : cleanMatchmakerCode;
-
-    if (!cleanMobile || !requiredSecret) {
-      showMessage({type: 'error', message: t('errorRequiredFields')});
-      return;
-    }
-
-    if (!/^05\d{8}$/.test(cleanMobile)) {
-      showMessage({type: 'error', message: t('invalidPhone')});
-      return;
-    }
-
-    if (!isMatchmakerLogin && !/^05\d{8}$/.test(cleanMatchmakerCode)) {
-      showMessage({type: 'error', message: t('invalidPhone')});
-      return;
-    }
-
-    try {
-      setIsSubmitting(true);
-
-      let role: UserRole = isMatchmakerLogin ? 'matchmaker' : 'user';
-      let hasBackendSession = false;
-
-      if (isMatchmakerLogin) {
-        const user = await loginWithPassword(cleanMobile, cleanPassword);
-        role = user.role;
-        hasBackendSession = true;
-      } else {
-        try {
-          const confirmation = await sendCandidateCode(
-            cleanMobile,
-            cleanMatchmakerCode,
-          );
-          setPendingCandidatePhone(cleanMobile);
-          setPendingMatchmakerPhone(cleanMatchmakerCode);
-          setCandidateConfirmation(confirmation);
-          setIsCandidateFallbackCode(false);
-          setIsCandidateVoiceCode(false);
-          setResendCooldown(30);
-          setCandidateCode('');
-          setCandidateCodeModalVisible(true);
-        } catch (firebaseError) {
-          const firebaseErrorKey = getFirebasePhoneErrorKey(firebaseError);
-
-          if (!firebaseErrorKey || (firebaseError as AxiosError).response) {
-            throw firebaseError;
-          }
-
-          if (__DEV__) {
-            console.warn(
-              'Firebase candidate SMS failed, opening fallback code flow',
-              firebaseError,
-            );
-          }
-
-          setPendingCandidatePhone(cleanMobile);
-          setPendingMatchmakerPhone(cleanMatchmakerCode);
-          setCandidateConfirmation(null);
-          setIsCandidateFallbackCode(true);
-          setIsCandidateVoiceCode(false);
-          setCandidateCode('');
-          setCandidateCodeModalVisible(true);
-          showMessage({
-            type: 'error',
-            message: t(firebaseErrorKey),
-          });
-        }
-        return;
-      }
-
-      if (hasBackendSession) {
-        registerForPushNotifications().then(pushResult => {
-          if (!__DEV__) {
-            return;
-          }
-
-          const platformLabel = Platform.OS;
-
-          const message = pushResult.ok
-            ? `FCM token created (${platformLabel})`
-            : pushResult.reason === 'permission_denied'
-              ? `Notifications permission denied on ${platformLabel}`
-              : pushResult.reason === 'token_missing'
-                ? `No FCM token on ${platformLabel}`
-                : `Push registration failed on ${platformLabel}${
-                    pushResult.details ? `\n${pushResult.details}` : ''
-                  }`;
-
-          console.log('Push Debug', message);
-        });
-      } else if (__DEV__) {
-        console.warn(
-          'Skipping push registration because no backend session exists',
-        );
-      }
-
-      setMobile('');
-      setPassword('');
-      setMatchmakerCode('');
-
-      navigation.dispatch(
-        CommonActions.reset({
-          index: 0,
-          routes: [
-            {
-              name: 'MainScreen',
-            },
-          ],
-        }),
-      );
-    } catch (err) {
-      const error = err as AxiosError<{message?: string}>;
-      const isCandidateLoginAttempt =
-        !isMatchmakerLogin || Boolean(cleanMatchmakerCode);
-
-      if (__DEV__) {
-        console.warn('Login failed', error);
-      }
-
-      showCandidateAuthError(
-        error,
-        err,
-        isCandidateLoginAttempt,
-        t,
-        showMessage,
-      );
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleVoiceVerification = async () => {
-    if (isSubmitting) {
-      return;
-    }
-
-    const cleanMobile = (pendingCandidatePhone || mobile).trim();
-    const cleanMatchmakerPhone = (
-      pendingMatchmakerPhone || matchmakerCode
-    ).trim();
-
-    if (!cleanMobile || !cleanMatchmakerPhone) {
-      showMessage({type: 'error', message: t('errorRequiredFields')});
-      return;
-    }
-
-    if (
-      !/^05\d{8}$/.test(cleanMobile) ||
-      !/^05\d{8}$/.test(cleanMatchmakerPhone)
-    ) {
-      showMessage({type: 'error', message: t('invalidPhone')});
-      return;
-    }
-
-    try {
-      setIsSubmitting(true);
-      await sendCandidateVoiceCode(cleanMobile, cleanMatchmakerPhone);
-      setPendingCandidatePhone(cleanMobile);
-      setPendingMatchmakerPhone(cleanMatchmakerPhone);
-      setCandidateConfirmation(null);
-      setIsCandidateFallbackCode(false);
-      setIsCandidateVoiceCode(true);
-      setResendCooldown(0);
-      setCandidateCode('');
-      setCandidateCodeModalVisible(true);
-    } catch (err) {
-      const error = err as AxiosError;
-
-      showMessage({
-        type: 'error',
-        message:
-          error.response?.status === 503 || error.response?.status === 502
-            ? t('candidateVoiceUnavailable')
-            : error.response?.status === 404
-              ? t('matchmakerNotFound')
-              : t('errorServer'),
-      });
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleResendCandidateCode = async () => {
-    if (isSubmitting || resendCooldown > 0) {
-      return;
-    }
-
-    try {
-      setIsSubmitting(true);
-      const confirmation = await sendCandidateCode(
-        pendingCandidatePhone,
-        pendingMatchmakerPhone,
-      );
-
-      setCandidateConfirmation(confirmation);
-      setCandidateCode('');
-      setResendCooldown(30);
-      showMessage({type: 'success', message: t('candidateCodeResent')});
-    } catch (error) {
-      const firebaseErrorKey = getFirebasePhoneErrorKey(error);
-
-      showMessage({
-        type: 'error',
-        message: t(firebaseErrorKey || 'firebasePhoneAuthUnknownError'),
-      });
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleVerifyCandidateCode = async () => {
-    if (isSubmitting) {
-      return;
-    }
-
-    const cleanCandidatePhone = pendingCandidatePhone.trim();
-    const cleanMatchmakerPhone = pendingMatchmakerPhone.trim();
-    const cleanCode = candidateCode.trim();
-
-    if (!cleanCode) {
-      showMessage({type: 'error', message: t('errorRequiredFields')});
-      return;
-    }
-
-    try {
-      setIsSubmitting(true);
-
-      const candidateAuth = candidateConfirmation
-        ? await verifyCandidateCode({
-            confirmation: candidateConfirmation,
-            phone: cleanCandidatePhone,
-            matchmakerPhone: cleanMatchmakerPhone,
-            code: cleanCode,
-          })
-        : isCandidateVoiceCode
-          ? await verifyCandidateVoiceCode({
-              phone: cleanCandidatePhone,
-              matchmakerPhone: cleanMatchmakerPhone,
-              code: cleanCode,
-            })
-          : isCandidateFallbackCode
-            ? await verifyCandidateFallbackCode({
-                phone: cleanCandidatePhone,
-                matchmakerPhone: cleanMatchmakerPhone,
-                code: cleanCode,
-              })
-            : null;
-
-      if (!candidateAuth) {
-        showMessage({
-          type: 'error',
-          message: t('firebasePhoneAuthUnknownError'),
-        });
-        return;
-      }
-
-      await saveSession('user', {
-        id: candidateAuth.user.id,
-        phone: cleanCandidatePhone,
-      });
-      registerForPushNotifications();
-
-      setMobile('');
-      setPassword('');
-      setMatchmakerCode('');
-      setCandidateCode('');
-      setCandidateConfirmation(null);
-      setIsCandidateFallbackCode(false);
-      setIsCandidateVoiceCode(false);
-      setResendCooldown(0);
-      setCandidateCodeModalVisible(false);
-
-      navigation.dispatch(
-        CommonActions.reset({
-          index: 0,
-          routes: [
-            {
-              name: 'Wizard',
-              params: {
-                resetToken: Date.now(),
-                mode: 'create',
-                candidatePhone: cleanCandidatePhone,
-                matchmakerPhone: cleanMatchmakerPhone,
-              },
-            },
-          ],
-        }),
-      );
-    } catch (err) {
-      const error = err as AxiosError<{message?: string}>;
-      const firebaseErrorKey = getFirebasePhoneErrorKey(err);
-      const firebaseFallbackMessage = getFirebasePhoneFallbackMessage(err);
-
-      if (__DEV__) {
-        console.warn('Candidate verification failed', error);
-      }
-
-      if (firebaseErrorKey) {
-        showMessage({type: 'error', message: t(firebaseErrorKey)});
-      } else if (error.response?.status === 401) {
-        showMessage({type: 'error', message: t('invalidCandidateCode')});
-      } else if (error.response?.status === 404) {
-        showMessage({type: 'error', message: t('matchmakerNotFound')});
-      } else if (error.response) {
-        showMessage({type: 'error', message: t('errorServer')});
-      } else if (error.request) {
-        showMessage({type: 'error', message: t('errorNoResponse')});
-      } else {
-        showMessage({
-          type: 'error',
-          message:
-            firebaseFallbackMessage || t('firebasePhoneAuthUnknownError'),
-        });
-      }
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const closeCandidateCodeModal = () => {
-    setCandidateCodeModalVisible(false);
-    setCandidateCode('');
-    setCandidateConfirmation(null);
-    setIsCandidateFallbackCode(false);
-    setIsCandidateVoiceCode(false);
-    setResendCooldown(0);
-  };
+  const {handleLoginApp} = useLoginSubmit(state);
+  const {handleResendCandidateCode, handleVerifyCandidateCode, closeCandidateCodeModal} =
+    useCandidateVerification(state);
 
   return (
     <>
@@ -507,7 +60,7 @@ const Login = () => {
                   styles.langRow,
                   isRTL ? styles.rowReverse : styles.row,
                 ]}>
-                <Text style={styles.langSwitchText}>🌐</Text>
+                <GlobeSvg width={16} height={16} color={Colors.darkGreen} />
                 <Text style={styles.langSwitchText}>
                   {language.toUpperCase()}
                 </Text>
@@ -571,20 +124,9 @@ const Login = () => {
                 )}
               </View>
 
-              {!isMatchmakerLogin && (
-                <CustomButton
-                  variant="secondary"
-                  text="candidateVoiceCall"
-                  onPress={handleVoiceVerification}
-                  isDisabled={isSubmitting}
-                  customStyle={styles.voiceButton}
-                  customTextStyle={styles.voiceButtonText}
-                />
-              )}
-
               <View style={styles.space}>
                 <CustomButton
-                  text={isSubmitting ? 'loading' : 'login'}
+                  text="login"
                   onPress={handleLoginApp}
                   isDisabled={isSubmitting}
                   customStyle={styles.loginButton}
@@ -601,14 +143,12 @@ const Login = () => {
         codeVisible={candidateCodeModalVisible}
         code={candidateCode}
         isFallbackCode={isCandidateFallbackCode}
-        isVoiceCode={isCandidateVoiceCode}
         resendCooldown={resendCooldown}
         isSubmitting={isSubmitting}
         onCloseLanguage={() => setLangModalVisible(false)}
         onCloseCode={closeCandidateCodeModal}
         onChangeCode={setCandidateCode}
         onResendCode={handleResendCandidateCode}
-        onVoiceCode={handleVoiceVerification}
         onVerifyCode={handleVerifyCandidateCode}
       />
     </>

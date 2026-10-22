@@ -74,7 +74,7 @@ const CustomCollapse = (props: CustomCollapseType) => {
       contentContainerStyle={styles.contentContainer}
       sections={sections}
       extraData={{expandedSections, lockedSectionTitles}}
-      keyExtractor={(item, index) => item + index}
+      keyExtractor={(item, index) => item.id ?? index}
       removeClippedSubviews={false}
       keyboardShouldPersistTaps="always"
       stickySectionHeadersEnabled={false}

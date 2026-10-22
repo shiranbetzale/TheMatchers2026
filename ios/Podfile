@@ -61,7 +61,13 @@ target 'TheMatchers' do
             header_search_paths << path unless header_search_paths.include?(path)
           end
         end
-        if target.name == 'RNFBMessaging'
+        if [
+          'RNFBAnalytics',
+          'RNFBApp',
+          'RNFBAuth',
+          'RNFBCrashlytics',
+          'RNFBMessaging',
+        ].include?(target.name)
           build_config.build_settings['CLANG_ENABLE_MODULES'] = 'NO'
         end
       end

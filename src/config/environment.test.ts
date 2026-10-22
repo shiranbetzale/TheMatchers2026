@@ -1,0 +1,46 @@
+describe('environment config', () => {
+  const ORIGINAL_APP_ENV = process.env.APP_ENV;
+
+  afterEach(() => {
+    process.env.APP_ENV = ORIGINAL_APP_ENV;
+    jest.resetModules();
+  });
+
+  test('defaults to qa when APP_ENV is unset', () => {
+    delete process.env.APP_ENV;
+    jest.resetModules();
+
+    const env = require('./environment');
+
+    expect(env.APP_ENV).toBe('qa');
+    expect(env.IS_QA).toBe(true);
+    expect(env.IS_PROD).toBe(false);
+    expect(env.API_BASE_URL).toBe(
+      'https://thematchers-backend-qa.onrender.com',
+    );
+    expect(env.ENVIRONMENT_LABEL).toBe('QA');
+  });
+
+  test('falls back to qa for unrecognized APP_ENV values', () => {
+    process.env.APP_ENV = 'staging';
+    jest.resetModules();
+
+    const env = require('./environment');
+
+    expect(env.APP_ENV).toBe('qa');
+    expect(env.IS_PROD).toBe(false);
+  });
+
+  test('resolves to prod when APP_ENV=prod', () => {
+    process.env.APP_ENV = 'prod';
+    jest.resetModules();
+
+    const env = require('./environment');
+
+    expect(env.APP_ENV).toBe('prod');
+    expect(env.IS_PROD).toBe(true);
+    expect(env.IS_QA).toBe(false);
+    expect(env.API_BASE_URL).toBe('https://thematchers-backend.onrender.com');
+    expect(env.ENVIRONMENT_LABEL).toBe('Production');
+  });
+});

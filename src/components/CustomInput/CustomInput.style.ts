@@ -107,9 +107,4 @@ export const styles = StyleSheet.create({
     left: GeneralStyle.spacing.sm,
     right: undefined,
   },
-  toggleSecureText: {
-    ...FontsStyle.text,
-    fontSize: FontSize.small,
-    color: Colors.darkGreen,
-  },
 });

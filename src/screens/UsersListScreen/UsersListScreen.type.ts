@@ -1,4 +1,1 @@
-export type DetailsFormType = {
-  onPress: () => void;
-  text: string;
-};
+export type UsersListScreenType = {};

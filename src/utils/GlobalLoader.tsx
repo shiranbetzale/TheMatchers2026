@@ -2,7 +2,6 @@ import React, {useEffect, useRef} from 'react';
 import {Animated, Easing, StyleSheet, View} from 'react-native';
 import {useLoading} from './LoadingProvider';
 import Colors from './Colors';
-import GeneralStyle from './GeneralStyle';
 import CustomModal from '../components/CustomModal/CustomModal';
 
 export const GlobalLoaderVisual = ({active = true}: {active?: boolean}) => {
@@ -41,35 +40,16 @@ export const GlobalLoaderVisual = ({active = true}: {active?: boolean}) => {
     outputRange: [0.96, 1.06],
   });
 
-  const haloScale = pulseAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.98, 1.12],
-  });
-
-  const haloOpacity = pulseAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.32, 0.08],
-  });
-
   return (
-    <>
-      <Animated.Image
-        source={require('../../assets/app-icon/app-icon-1024.png')}
-        style={[
-          styles.iconGlow,
-          {
-            opacity: haloOpacity,
-            transform: [{scale: haloScale}],
-          },
-        ]}
-        resizeMode="contain"
-      />
-      <Animated.Image
-        source={require('../../assets/app-icon/app-icon-1024.png')}
-        style={[styles.icon, {transform: [{scale: iconScale}]}]}
-        resizeMode="contain"
-      />
-    </>
+    <Animated.View style={[styles.glowRing, {transform: [{scale: iconScale}]}]}>
+      <View style={styles.iconBackground}>
+        <Animated.Image
+          source={require('../assets/images/logo.png')}
+          style={styles.icon}
+          resizeMode="contain"
+        />
+      </View>
+    </Animated.View>
   );
 };
 
@@ -101,21 +81,32 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: Colors.overlaySoft,
   },
-  icon: {
-    width: GeneralStyle.size.avatar,
-    height: GeneralStyle.size.avatar,
-    borderRadius: 24,
-    shadowColor: Colors.overlaySoft,
+  glowRing: {
+    width: 100,
+    height: 100,
+    borderRadius: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(197, 155, 69, 0.16)',
+  },
+  iconBackground: {
+    width: 88,
+    height: 88,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.navyDeep,
+    borderWidth: 3,
+    borderColor: Colors.color1,
+    shadowColor: Colors.navyDeep,
     shadowOffset: {width: 0, height: 10},
-    shadowOpacity: 1,
+    shadowOpacity: 0.45,
     shadowRadius: 18,
     elevation: 10,
   },
-  iconGlow: {
-    position: 'absolute',
-    width: GeneralStyle.size.avatar,
-    height: GeneralStyle.size.avatar,
-    borderRadius: 24,
+  icon: {
+    width: 56,
+    height: 56,
   },
 });
 

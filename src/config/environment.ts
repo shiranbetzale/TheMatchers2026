@@ -3,7 +3,10 @@ export type AppEnvironment = 'qa' | 'prod';
 const QA_API_URL = 'https://thematchers-backend-qa.onrender.com';
 const PROD_API_URL = 'https://thematchers-backend.onrender.com';
 
-export const APP_ENV: AppEnvironment = __DEV__ ? 'qa' : 'prod';
+const configuredEnv = process.env.APP_ENV;
+
+export const APP_ENV: AppEnvironment =
+  configuredEnv === 'prod' ? 'prod' : 'qa';
 
 export const IS_PROD = APP_ENV === 'prod';
 export const IS_QA = APP_ENV === 'qa';

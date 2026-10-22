@@ -30,6 +30,18 @@ export const styles = StyleSheet.create({
     color: Colors.slate,
     textAlign: 'right',
   },
+  searchInput: {
+    width: '100%',
+    marginTop: GeneralStyle.spacing.xs,
+    paddingHorizontal: GeneralStyle.spacing.md,
+    paddingVertical: GeneralStyle.spacing.sm,
+    borderWidth: 1,
+    borderColor: Colors.borderSoft,
+    borderRadius: GeneralStyle.radius.md,
+    backgroundColor: Colors.white,
+    ...FontsStyle.text,
+    color: Colors.darkGreen,
+  },
   listContent: {
     gap: GeneralStyle.spacing.sm,
     paddingBottom: GeneralStyle.spacing.xl,
@@ -37,15 +49,23 @@ export const styles = StyleSheet.create({
   card: {
     gap: GeneralStyle.spacing.xs,
   },
-  cardHeader: {
+  cardRow: {
     alignItems: 'flex-start',
-    justifyContent: 'space-between',
     gap: GeneralStyle.spacing.sm,
+  },
+  cardBody: {
+    flex: 1,
+    gap: GeneralStyle.spacing.xs,
+  },
+  cardHeader: {
+    gap: GeneralStyle.spacing.xs,
   },
   actionText: {
     ...FontsStyle.subTitle,
     color: Colors.darkGreen,
-    fontSize: FontSize.title,
+    fontSize: FontSize.body,
+    textAlign: 'left',
+    writingDirection: 'ltr',
   },
   dateText: {
     ...FontsStyle.text,
@@ -56,6 +76,12 @@ export const styles = StyleSheet.create({
     ...FontsStyle.text,
     color: Colors.black,
     lineHeight: 22,
+  },
+  messageTextSuccess: {
+    color: Colors.success,
+  },
+  messageTextError: {
+    color: Colors.danger,
   },
   metaText: {
     ...FontsStyle.text,

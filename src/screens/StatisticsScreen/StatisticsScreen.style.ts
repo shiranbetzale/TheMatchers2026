@@ -15,8 +15,10 @@ export const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: Colors.borderSoft,
   },
-  container: {
+  scrollView: {
     flex: 1,
+  },
+  container: {
     gap: GeneralStyle.spacing.md,
     paddingHorizontal: GeneralStyle.spacing.md,
     paddingTop: GeneralStyle.spacing.sm,
@@ -50,7 +52,7 @@ export const styles = StyleSheet.create({
     minWidth: '45%',
     flex: 1,
     padding: GeneralStyle.spacing.md,
-    borderRadius: GeneralStyle.borderRadius.md,
+    borderRadius: GeneralStyle.radius.md,
     backgroundColor: Colors.ivory,
     borderWidth: 1,
     borderColor: Colors.borderSoft,
@@ -68,7 +70,7 @@ export const styles = StyleSheet.create({
   },
   errorText: {
     ...FontsStyle.text,
-    color: Colors.error,
+    color: Colors.danger,
     textAlign: 'center',
   },
 });

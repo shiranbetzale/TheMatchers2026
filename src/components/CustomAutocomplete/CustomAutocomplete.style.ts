@@ -1,6 +1,6 @@
 import {StyleSheet} from 'react-native';
 import Colors from '../../utils/Colors';
-import {FontsStyle} from '../../utils/FontsStyle';
+import {FontSize, FontsStyle} from '../../utils/FontsStyle';
 import GeneralStyle from '../../utils/GeneralStyle';
 import SharedStyles from '../../utils/SharedStyles';
 
@@ -87,14 +87,18 @@ export const styles = StyleSheet.create({
   suggestionsScrollContent: {
     flexGrow: 0,
   },
-  inlineSuggestionsPanel: {
-    position: 'relative',
-    top: undefined,
+  clearButton: {
+    position: 'absolute',
+    right: GeneralStyle.spacing.sm,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 2,
+  },
+  clearButtonRtl: {
+    left: GeneralStyle.spacing.sm,
     right: undefined,
-    left: undefined,
-    marginTop: GeneralStyle.spacing.xs,
-    zIndex: 1,
-    elevation: 0,
   },
   suggestionItem: {
     paddingHorizontal: GeneralStyle.spacing.md,
@@ -105,8 +109,9 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   suggestionText: {
-    ...FontsStyle.text,
+    ...FontsStyle.subTitle,
     color: Colors.darkGreen,
+    fontSize: FontSize.body,
   },
   emptyItem: {
     paddingHorizontal: GeneralStyle.spacing.md,

@@ -1,8 +1,10 @@
 import React, {useEffect, useState} from 'react';
 import CustomButton from '../CustomButton/CustomButton';
-import {Text, View} from 'react-native';
+import {View} from 'react-native';
 import {styles} from './CustomCheckBox.style';
 import CustomText from '../CustomText/CustomText';
+import CheckIcon from '../CheckIcon/CheckIcon';
+import Colors from '../../utils/Colors';
 import {Option} from '../../utils/FormFields.type';
 
 type SingleCheckBoxProps = Option & {
@@ -55,7 +57,7 @@ const CustomSingleCheckBox = (props: SingleCheckBoxProps) => {
         ]}>
         {isSelected && (
           <View style={styles.checkMarkContainer}>
-            <Text style={styles.checkMark}>✓</Text>
+            <CheckIcon color={Colors.white} size={14} />
           </View>
         )}
       </CustomButton>

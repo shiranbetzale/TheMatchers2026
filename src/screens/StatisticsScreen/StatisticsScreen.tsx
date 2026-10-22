@@ -4,6 +4,7 @@ import {useFocusEffect} from '@react-navigation/native';
 
 import HomeScreen from '../HomeScreen/HomeScreen';
 import WhiteCard from '../../components/WhiteCard/WhiteCard';
+import CustomText from '../../components/CustomText/CustomText';
 import api from '../../services/api';
 import {useLanguage} from '../../utils/LanguageProvider';
 import {styles} from './StatisticsScreen.style';
@@ -16,30 +17,30 @@ type StatsResponse = {
   meetings?: StatsSection;
 };
 
-const sectionLabels: Record<string, string> = {
-  profiles: 'Cards',
-  users: 'Users',
-  meetings: 'Meetings',
+const sectionLabelKeys: Record<string, string> = {
+  profiles: 'statsSectionProfiles',
+  users: 'statsSectionUsers',
+  meetings: 'statsSectionMeetings',
 };
 
-const statLabels: Record<string, string> = {
-  total: 'Total',
-  active: 'Active',
-  inactive: 'Inactive',
-  archived: 'Archived',
-  engaged: 'Engaged',
-  married: 'Married',
-  admins: 'Admins',
-  matchmakers: 'Matchmakers',
-  candidates: 'Candidates',
-  busy: 'Busy',
-  available: 'Available',
+const statLabelKeys: Record<string, string> = {
+  total: 'statTotal',
+  active: 'statActive',
+  inactive: 'statInactive',
+  archived: 'statArchived',
+  engaged: 'statEngaged',
+  married: 'statMarried',
+  admins: 'statAdmins',
+  matchmakers: 'statMatchmakers',
+  candidates: 'statCandidates',
+  busy: 'statBusy',
+  available: 'statAvailable',
 };
 
 const StatCard = ({label, value}: {label: string; value: number}) => (
   <View style={styles.statCard}>
     <Text style={styles.statValue}>{String(value)}</Text>
-    <Text style={styles.statLabel}>{statLabels[label] || label}</Text>
+    <CustomText text={statLabelKeys[label] || label} customStyle={styles.statLabel} />
   </View>
 );
 
@@ -51,12 +52,12 @@ const StatisticsScreen = () => {
   const fetchStats = useCallback(async () => {
     try {
       setError('');
-      const response = await api.get('/api/stats');
+      const response = await api.get<{stats: StatsResponse}>('/api/stats');
       setStats(response.data?.stats || null);
     } catch (nextError) {
       console.warn('Failed to load statistics', nextError);
       setStats(null);
-      setError('Failed to load statistics');
+      setError('statisticsError');
     }
   }, []);
 
@@ -70,17 +71,20 @@ const StatisticsScreen = () => {
 
   return (
     <HomeScreen disableScroll>
-      <ScrollView contentContainerStyle={styles.container}>
+      <ScrollView style={styles.scrollView} contentContainerStyle={styles.container}>
         <View style={styles.headerWrapper}>
-          <Text style={styles.title}>Statistics</Text>
-          <Text style={styles.subtitle}>System overview for cards, users and meetings</Text>
+          <CustomText text="statisticsTitle" customStyle={styles.title} />
+          <CustomText text="statisticsSubtitle" customStyle={styles.subtitle} />
         </View>
 
-        {error ? <Text style={styles.errorText}>{error}</Text> : null}
+        {error ? <CustomText text={error} customStyle={styles.errorText} /> : null}
 
         {sections.map(([sectionKey, sectionValue]) => (
           <WhiteCard key={sectionKey} customStyle={styles.sectionCard}>
-            <Text style={styles.sectionTitle}>{sectionLabels[sectionKey] || sectionKey}</Text>
+            <CustomText
+              text={sectionLabelKeys[sectionKey] || sectionKey}
+              customStyle={styles.sectionTitle}
+            />
             <View style={[styles.grid, isRTL ? styles.rowReverse : styles.row]}>
               {Object.entries(sectionValue || {}).map(([key, value]) => (
                 <StatCard key={key} label={key} value={Number(value || 0)} />

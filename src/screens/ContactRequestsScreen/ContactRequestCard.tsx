@@ -1,67 +1,25 @@
 import React from 'react';
-import {Linking, Text, View} from 'react-native';
-import EmailSvg from '../../assets/images/email.svg';
-import PhoneSvg from '../../assets/images/phone.svg';
-import WhatsappSvg from '../../assets/images/whatsapp.svg';
-import CustomButton, {
-  BUTTON_ICON_SIZE,
-} from '../../components/CustomButton/CustomButton';
+import {Text, View} from 'react-native';
+import CustomButton from '../../components/CustomButton/CustomButton';
 import CustomText from '../../components/CustomText/CustomText';
 import WhiteCard from '../../components/WhiteCard/WhiteCard';
 import {useLanguage} from '../../utils/LanguageProvider';
 import {styles} from './ContactRequestsScreen.style';
+import {
+  ContactRequest,
+  formatDateTime,
+  getPhoneDigits,
+  getStatusKey,
+  getWhatsAppPhone,
+} from './ContactRequestCard.helpers';
+import ContactActionsRow from './ContactActionsRow';
 
-export type ContactRequestStatus = 'new' | 'read' | 'handled';
-
-export type ContactRequest = {
-  id: string;
-  name: string;
-  email: string;
-  phone?: string;
-  message: string;
-  status: ContactRequestStatus;
-  emailSent?: boolean;
-  emailError?: string;
-  createdAt?: string;
-  readAt?: string;
-  handledAt?: string;
-};
+export type {ContactRequest} from './ContactRequestCard.helpers';
 
 type ContactRequestCardProps = {
   isUpdating: boolean;
   request: ContactRequest;
   onUpdate: (request: ContactRequest) => void;
-};
-
-const getStatusKey = (status: ContactRequestStatus) => {
-  if (status === 'handled') return 'contactRequestHandled';
-  if (status === 'read') return 'contactRequestRead';
-  return 'contactRequestNew';
-};
-
-const formatDateTime = (value?: string) => {
-  if (!value) return '';
-
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-
-  return date.toLocaleString('he-IL', {
-    day: '2-digit',
-    month: '2-digit',
-    year: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-};
-
-const getPhoneDigits = (value?: string) =>
-  String(value || '').replace(/\D/g, '');
-
-const getWhatsAppPhone = (value?: string) => {
-  const phone = getPhoneDigits(value);
-  if (phone.startsWith('972')) return phone;
-  if (phone.startsWith('0')) return `972${phone.slice(1)}`;
-  return phone;
 };
 
 const ContactRequestCard = ({
@@ -74,10 +32,6 @@ const ContactRequestCard = ({
   const createdAtText = formatDateTime(request.createdAt);
   const phone = getPhoneDigits(request.phone);
   const whatsappPhone = getWhatsAppPhone(request.phone);
-
-  const openContactUrl = (url: string) => {
-    Linking.openURL(url).catch(() => undefined);
-  };
 
   return (
     <WhiteCard customStyle={styles.card}>
@@ -133,43 +87,13 @@ const ContactRequestCard = ({
         />
       ) : null}
 
-      <View
-        style={[
-          styles.contactActions,
-          isRTL ? styles.rowReverse : styles.row,
-        ]}>
-        {phone ? (
-          <CustomButton
-            unstyled
-            accessibilityLabel={t('call')}
-            customStyle={styles.contactAction}
-            onPress={() => openContactUrl(`tel:${phone}`)}>
-            <PhoneSvg width={BUTTON_ICON_SIZE} height={BUTTON_ICON_SIZE} />
-          </CustomButton>
-        ) : null}
-
-        {whatsappPhone ? (
-          <CustomButton
-            unstyled
-            accessibilityLabel={t('whatsapp')}
-            customStyle={styles.contactAction}
-            onPress={() =>
-              openContactUrl(`whatsapp://send?phone=${whatsappPhone}`)
-            }>
-            <WhatsappSvg width={BUTTON_ICON_SIZE} height={BUTTON_ICON_SIZE} />
-          </CustomButton>
-        ) : null}
-
-        {request.email ? (
-          <CustomButton
-            unstyled
-            accessibilityLabel={t('email')}
-            customStyle={styles.contactAction}
-            onPress={() => openContactUrl(`mailto:${request.email.trim()}`)}>
-            <EmailSvg width={BUTTON_ICON_SIZE} height={BUTTON_ICON_SIZE} />
-          </CustomButton>
-        ) : null}
-      </View>
+      <ContactActionsRow
+        isRTL={isRTL}
+        t={t}
+        phone={phone}
+        whatsappPhone={whatsappPhone}
+        email={request.email}
+      />
 
       <View style={[styles.actions, isRTL ? styles.rowReverse : styles.row]}>
         <CustomButton

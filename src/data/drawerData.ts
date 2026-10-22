@@ -23,6 +23,32 @@ export const drawerData = [
     hideInDrawer: true,
   },
   {
+    name: 'MainScreen',
+    component: MainScreen,
+    title: 'main',
+    allowedRoles: ['admin', 'matchmaker'],
+  },
+  {
+    name: 'AllCardsScreen',
+    component: AllCardsScreen,
+    title: 'allCards',
+    allowedRoles: ['admin', 'matchmaker'],
+  },
+
+  {
+    name: 'MyCardsScreen',
+    component: AllCardsScreen,
+    title: 'myCards',
+    allowedRoles: ['admin', 'matchmaker'],
+    initialParams: {onlyMine: true},
+  },
+  {
+    name: 'ArchiveScreen',
+    component: ArchiveScreen,
+    title: 'archive',
+    allowedRoles: ['admin', 'matchmaker'],
+  },
+  {
     name: 'UsersList',
     component: UsersListScreen,
     title: 'usersList',
@@ -52,25 +78,7 @@ export const drawerData = [
     title: 'singleRegistration',
     allowedRoles: ['admin', 'matchmaker', 'user'],
   },
-  {
-    name: 'AllCardsScreen',
-    component: AllCardsScreen,
-    title: 'allCards',
-    allowedRoles: ['admin', 'matchmaker'],
-  },
-  {
-    name: 'ArchiveScreen',
-    component: ArchiveScreen,
-    title: 'archive',
-    allowedRoles: ['admin', 'matchmaker'],
-  },
-  {
-    name: 'MyCardsScreen',
-    component: AllCardsScreen,
-    title: 'myCards',
-    allowedRoles: ['admin', 'matchmaker'],
-    initialParams: {onlyMine: true},
-  },
+
   {
     name: 'MatchCardsScreen',
     component: MatchCardsScreen,
@@ -90,12 +98,6 @@ export const drawerData = [
     title: 'home',
     hideInDrawer: true,
     allowedRoles: ['admin', 'matchmaker', 'user'],
-  },
-  {
-    name: 'MainScreen',
-    component: MainScreen,
-    title: 'main',
-    allowedRoles: ['admin', 'matchmaker'],
   },
   {
     name: 'ContactScreen',

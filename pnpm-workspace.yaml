@@ -1,0 +1,10 @@
+allowBuilds:
+  '@firebase/util': true
+  detox: false
+  dtrace-provider: false
+  protobufjs: false
+  sharp: false
+  unrs-resolver: false
+permissions:
+  dotenv:
+    skills: false

@@ -1,9 +1,5 @@
 import React, {useState} from 'react';
-import {Linking, Share, View} from 'react-native';
-import EmailSvg from '../../assets/images/email.svg';
-import PhoneSvg from '../../assets/images/phone.svg';
-import ShareSvg from '../../assets/images/share.svg';
-import WhatsappSvg from '../../assets/images/whatsapp.svg';
+import {View} from 'react-native';
 import CustomImage from '../CustomImage/CustomImage';
 import CustomText from '../CustomText/CustomText';
 import ImagePreviewModal from '../ImagePreviewModal/ImagePreviewModal';
@@ -12,19 +8,16 @@ import {styles} from './CurrentCard.style';
 import SelectedCard from '../SelectedCard/SelectedCard';
 import {useLanguage} from '../../utils/LanguageProvider';
 import {getCardStatusText} from '../../utils/generalFunction';
-import CustomButton, {BUTTON_ICON_SIZE} from '../CustomButton/CustomButton';
-import {formatProfileOptionValue} from '../../utils/shareFormatting';
+import CustomButton from '../CustomButton/CustomButton';
+import {buildProfileMessage} from './CurrentCard.helpers';
+import {useCurrentCardActions} from './useCurrentCardActions';
+import CurrentCardInfoButtons from './CurrentCardInfoButtons';
 
 type CurrentCardProps = MatchCardType & {
   onMeetingPress?: () => void;
   isShowMeetingButton?: boolean;
   isShowInfoButtons?: boolean;
   isShowCardActions?: boolean;
-};
-
-const cleanLine = (label: string, value?: string | number) => {
-  const cleanValue = String(value || '').trim();
-  return cleanValue ? `${label}: ${cleanValue}` : '';
 };
 
 const CurrentCard = (props: CurrentCardProps) => {
@@ -60,7 +53,7 @@ const CurrentCard = (props: CurrentCardProps) => {
     matchImportantInfo,
     hobbies,
     matchRangeAges,
-  } = props as CurrentCardProps & Record<string, any>;
+  } = props;
   const statusInfo = getCardStatusText(status, numOfChildren, t, gender);
   const canSeeCandidatePhone =
     currentUserRole === 'admin' ||
@@ -93,84 +86,34 @@ const CurrentCard = (props: CurrentCardProps) => {
       : []),
   ].filter(detail => detail.text !== 'cardStatus' || detail.info);
 
-  const isMale = gender === 'male' || gender === t('male');
+  const profileMessage = buildProfileMessage({
+    name,
+    age,
+    height,
+    tribe,
+    statusInfo,
+    city,
+    hashkafa,
+    gender,
+    whatWorks,
+    education,
+    importantInfo,
+    hobbies,
+    matchRangeAges,
+    familyInfo,
+    matchImportantInfo,
+    matcherName,
+    matcherPhone,
+    matcherMail,
+  });
 
-  const profileMessage = [
-    'בס"ד',
-    '',
-    '💌 כרטיס שידוכים 💌',
-    '',
-    cleanLine('😊 שם', name),
-    cleanLine('🎂 גיל', age),
-    cleanLine('🌱 גובה', height),
-    cleanLine('👳 עדה', tribe),
-    cleanLine('🎗️ מצב משפחתי', statusInfo),
-    cleanLine('🏡 אזור מגורים', city),
-    cleanLine(
-      '🙏 רמה דתית',
-      formatProfileOptionValue('hashkafa', hashkafa, gender),
-    ),
-    cleanLine(
-      '🔧 מה עושה כרגע בחיים',
-      formatProfileOptionValue('whatWorks', whatWorks, gender),
-    ),
-    cleanLine(
-      '📖 לימודים',
-      formatProfileOptionValue('education', education, gender),
-    ),
-    importantInfo ? `🎭 מי אני / תכונות אופי:\n${importantInfo}` : '',
-    hobbies ? `🏓 תחביבים:\n${hobbies}` : '',
-    matchRangeAges ? `⛔ עד איזה גיל מתפשר/ת:\n${matchRangeAges}` : '',
-    familyInfo ? `👪 משפחה:\n${familyInfo}` : '',
-    matchImportantInfo ? `💍 מה אני מחפש/ת:\n${matchImportantInfo}` : '',
-    '',
-    '📞 לפרטים נוספים:',
-    cleanLine('שדכנית', matcherName),
-    cleanLine('נייד שדכנית', matcherPhone),
-    matcherMail ? cleanLine('מייל', matcherMail) : '',
-  ]
-    .filter(Boolean)
-    .join('\n');
-
-  const handleShare = async () => {
-    try {
-      await Share.share({title: name, message: profileMessage});
-    } catch (error) {
-      console.warn('Share failed', error);
-    }
-  };
-
-  const handleWhatsapp = () => {
-    Linking.openURL(
-      `whatsapp://send?text=${encodeURIComponent(profileMessage)}`,
-    ).catch(handleShare);
-  };
-
-  const handleSendEmail = () => {
-    const recipient = String(matcherMail || '').trim();
-    const subject = encodeURIComponent(`${t('candidateDetails')}: ${name}`);
-    const body = encodeURIComponent(profileMessage);
-
-    Linking.openURL(
-      `mailto:${recipient}?subject=${subject}&body=${body}`,
-    ).catch(handleShare);
-  };
-
-  const handleMatcherCall = () => {
-    if (matcherPhone) {
-      Linking.openURL(`tel:${matcherPhone}`).catch(error => {
-        console.warn('Unable to call matchmaker', error);
-      });
-    }
-  };
-
-  const handleCandidateCall = () => {
-    if (phone) {
-      Linking.openURL(`tel:${phone}`).catch(error => {
-        console.warn('Unable to call candidate', error);
-      });
-    }
-  };
+  const {
+    handleShare,
+    handleWhatsapp,
+    handleSendEmail,
+    handleMatcherCall,
+    handleCandidateCall,
+  } = useCurrentCardActions({name, profileMessage, matcherPhone, matcherMail, phone, t});
 
   return (
     <View style={[styles.container]}>
@@ -189,58 +132,14 @@ const CurrentCard = (props: CurrentCardProps) => {
         onMeetingPress={onMeetingPress}
       />
       {isShowInfoButtons && (
-        <View style={styles.infoButtons}>
-          <View style={styles.actionItem}>
-            <CustomButton
-              unstyled
-              onPress={handleMatcherCall}
-              customStyle={styles.icon}>
-              <PhoneSvg width={BUTTON_ICON_SIZE} height={BUTTON_ICON_SIZE} />
-            </CustomButton>
-            <CustomText
-              text="cardMatchmaker"
-              customStyle={styles.actionLabel}
-            />
-          </View>
-          {canSeeCandidatePhone && (
-            <View style={styles.actionItem}>
-              <CustomButton
-                unstyled
-                onPress={handleCandidateCall}
-                customStyle={styles.icon}>
-                <PhoneSvg width={BUTTON_ICON_SIZE} height={BUTTON_ICON_SIZE} />
-              </CustomButton>
-              <CustomText text="candidate" customStyle={styles.actionLabel} />
-            </View>
-          )}
-          <View style={styles.actionItem}>
-            <CustomButton
-              unstyled
-              onPress={handleWhatsapp}
-              customStyle={styles.icon}>
-              <WhatsappSvg width={BUTTON_ICON_SIZE} height={BUTTON_ICON_SIZE} />
-            </CustomButton>
-            <CustomText text="whatsapp" customStyle={styles.actionLabel} />
-          </View>
-          <View style={styles.actionItem}>
-            <CustomButton
-              unstyled
-              onPress={handleSendEmail}
-              customStyle={styles.icon}>
-              <EmailSvg width={BUTTON_ICON_SIZE} height={BUTTON_ICON_SIZE} />
-            </CustomButton>
-            <CustomText text="email" customStyle={styles.actionLabel} />
-          </View>
-          <View style={styles.actionItem}>
-            <CustomButton
-              unstyled
-              onPress={handleShare}
-              customStyle={styles.icon}>
-              <ShareSvg width={BUTTON_ICON_SIZE} height={BUTTON_ICON_SIZE} />
-            </CustomButton>
-            <CustomText text="share" customStyle={styles.actionLabel} />
-          </View>
-        </View>
+        <CurrentCardInfoButtons
+          canSeeCandidatePhone={canSeeCandidatePhone}
+          onMatcherCall={handleMatcherCall}
+          onCandidateCall={handleCandidateCall}
+          onWhatsapp={handleWhatsapp}
+          onSendEmail={handleSendEmail}
+          onShare={handleShare}
+        />
       )}
       <ImagePreviewModal
         images={images}

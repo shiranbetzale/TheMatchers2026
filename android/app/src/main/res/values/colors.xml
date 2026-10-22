@@ -1,3 +1,4 @@
 <resources>
-    <color name="bootsplash_background">#ffffff</color>
+    <color name="bootsplash_background">#fffcf7</color>
+    <color name="launcher_icon_background">#041631</color>
 </resources>

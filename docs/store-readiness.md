@@ -69,9 +69,17 @@ Expected Play Data Safety categories:
 
 Provide reviewer credentials and explain the roles:
 
+- Store review matchmaker/admin: `0500000099` / `123456`.
+- Store review candidate: phone `0500000099`, matchmaker phone `0500000099`, verification code `123456`.
 - Admin: can manage users, cards, logs, statistics, contact requests.
 - Matchmaker: can manage assigned cards and matches.
 - Candidate/user: can complete a profile flow after phone verification.
+
+Create or refresh the store review account with:
+
+```bash
+npm run seed:reviewer
+```
 
 Include backend/API status notes and clarify that the app is a private matchmaking management platform.
 

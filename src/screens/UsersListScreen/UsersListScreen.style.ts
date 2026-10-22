@@ -173,8 +173,4 @@ export const styles = StyleSheet.create({
   choiceChipTextActive: {
     color: Colors.white,
   },
-  choiceCheck: {
-    ...FontsStyle.textDecoration,
-    color: Colors.premiumLine,
-  },
 });

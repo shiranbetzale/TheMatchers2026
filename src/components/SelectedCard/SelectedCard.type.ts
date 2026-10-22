@@ -2,7 +2,7 @@ import {MatchCardType} from '../MatchCard/MatchCard.type';
 
 type detail = {
   text: string;
-  info: any;
+  info: string | number;
 };
 
 export type SelectedCardType = {

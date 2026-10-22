@@ -1,4 +1,4 @@
-const React = require('react');
+const mockReact = require('react');
 
 global.__DEV__ = true;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -7,7 +7,7 @@ process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-jwt-secret';
 // Returns undefined-resolving jest.fn()s for any method that isn't explicitly
 // stubbed, so third-party native SDKs (Firebase, Notifee, ...) don't crash
 // tests just because some method they expose wasn't anticipated here.
-function createAutoMock(overrides = {}) {
+function mockCreateAutoMock(overrides = {}) {
   const cache = new Map();
   return new Proxy(overrides, {
     get(target, prop) {
@@ -21,31 +21,32 @@ function createAutoMock(overrides = {}) {
   });
 }
 
-const passthroughComponent = displayName => {
+const mockPassthroughComponent = displayName => {
   const Component = ({children, ...props}) =>
-    React.createElement(displayName, props, children);
+    mockReact.createElement(displayName, props, children);
   Component.displayName = displayName;
   return Component;
 };
 
-jest.mock('react-native-gesture-handler', () => ({}));
+// The RN jest preset mocks Image as a component whose resolveAssetSource
+// returns null, but modules read `.uri` from it at import time.
+require('react-native').Image.resolveAssetSource = source => ({
+  uri: `asset:${source}`,
+});
+
+require('react-native-gesture-handler/jestSetup');
 
 jest.mock('react-native-bootsplash', () => ({
   hide: jest.fn(() => Promise.resolve()),
 }));
 
-jest.mock('react-native-reanimated', () => {
-  const RNReact = require('react');
+jest.mock('react-native-worklets', () =>
+  require('react-native-worklets/lib/module/mock'),
+);
 
-  return {
-    View: ({children, ...props}) => RNReact.createElement('View', props, children),
-    createAnimatedComponent: component => component,
-    default: {
-      View: ({children, ...props}) => RNReact.createElement('View', props, children),
-      createAnimatedComponent: component => component,
-    },
-  };
-});
+jest.mock('react-native-reanimated', () =>
+  require('react-native-reanimated/mock'),
+);
 
 jest.mock('@react-native-async-storage/async-storage', () => {
   const {createAsyncStorage} = require('@react-native-async-storage/async-storage/jest');
@@ -53,7 +54,7 @@ jest.mock('@react-native-async-storage/async-storage', () => {
 });
 
 jest.mock('@react-native-firebase/app', () => {
-  const appInstance = createAutoMock();
+  const appInstance = mockCreateAutoMock();
   return {
     __esModule: true,
     default: {
@@ -66,17 +67,17 @@ jest.mock('@react-native-firebase/app', () => {
 });
 
 jest.mock('@react-native-firebase/analytics', () => {
-  const instance = createAutoMock();
+  const instance = mockCreateAutoMock();
   return {__esModule: true, default: jest.fn(() => instance)};
 });
 
 jest.mock('@react-native-firebase/crashlytics', () => {
-  const instance = createAutoMock();
+  const instance = mockCreateAutoMock();
   return {__esModule: true, default: jest.fn(() => instance)};
 });
 
 jest.mock('@react-native-firebase/auth', () => {
-  const instance = createAutoMock({currentUser: null});
+  const instance = mockCreateAutoMock({currentUser: null});
   return {
     __esModule: true,
     default: jest.fn(() => instance),
@@ -85,7 +86,7 @@ jest.mock('@react-native-firebase/auth', () => {
 });
 
 jest.mock('@react-native-firebase/messaging', () => {
-  const messagingInstance = createAutoMock();
+  const messagingInstance = mockCreateAutoMock();
   return {
     __esModule: true,
     getMessaging: jest.fn(() => messagingInstance),
@@ -105,7 +106,7 @@ jest.mock('@react-native-firebase/messaging', () => {
 
 jest.mock('@notifee/react-native', () => ({
   __esModule: true,
-  default: createAutoMock({
+  default: mockCreateAutoMock({
     createChannel: jest.fn(() => Promise.resolve('mock-channel-id')),
     onForegroundEvent: jest.fn(() => () => {}),
     onBackgroundEvent: jest.fn(),
@@ -145,12 +146,12 @@ jest.mock('react-native-localize', () => ({
 
 jest.mock('react-native-date-picker', () => ({
   __esModule: true,
-  default: props => React.createElement('DatePicker', props),
+  default: props => mockReact.createElement('DatePicker', props),
 }));
 
 jest.mock('@ptomasroos/react-native-multi-slider', () => ({
   __esModule: true,
-  default: props => React.createElement('MultiSlider', props),
+  default: props => mockReact.createElement('MultiSlider', props),
 }));
 
 jest.mock('react-native-image-picker', () => {
@@ -170,9 +171,12 @@ jest.mock('react-native-image-picker', () => {
 
 jest.mock('react-native-safe-area-context', () => {
   const insets = {top: 0, right: 0, bottom: 0, left: 0};
+  const frame = {x: 0, y: 0, width: 0, height: 0};
   return {
+    SafeAreaInsetsContext: mockReact.createContext(insets),
+    SafeAreaFrameContext: mockReact.createContext(frame),
     SafeAreaProvider: ({children}) => children,
-    SafeAreaView: passthroughComponent('SafeAreaView'),
+    SafeAreaView: mockPassthroughComponent('SafeAreaView'),
     useSafeAreaInsets: () => insets,
     initialWindowMetrics: {insets, frame: {x: 0, y: 0, width: 0, height: 0}},
   };
@@ -190,3 +194,7 @@ jest.mock('react-native-screens', () => {
     NativeScreen: Passthrough,
   };
 });
+
+jest.mock('@react-native-clipboard/clipboard', () =>
+  require('@react-native-clipboard/clipboard/jest/clipboard-mock'),
+);
