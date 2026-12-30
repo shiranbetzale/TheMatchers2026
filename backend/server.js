@@ -31,11 +31,18 @@ const logsRouter = require('./routes/logs');
 const statsRouter = require('./routes/stats');
 const notificationsRouter = require('./routes/notifications');
 const uploadsRouter = require('./routes/uploads');
+const {requestRoute, redactForLog} = require('./services/logRedaction');
 const {addLog} = require('./services/logStore');
+const {errorHandler, requestContext} = require('./middleware/errorHandler');
 const {startMeetingReminderScheduler} = require('./services/meetingReminders');
 
 const app = express();
 const PORT = process.env.PORT || 4000;
+
+// Render terminates TLS in front of the app: one proxy hop. req.ip is then the
+// client address from X-Forwarded-For, which the rate limits depend on. Without
+// this, every client would count against the proxy's single address.
+app.set('trust proxy', 1);
 
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
   .split(',')
@@ -49,45 +56,43 @@ app.use(
       : undefined,
   ),
 );
+app.use(requestContext);
 app.use(express.json());
 if (morgan) {
-  app.use(morgan('dev'));
+  // The access line carries the path only, never the query string, and the
+  // request id that the error response also returns.
+  app.use(
+    morgan((tokens, req, res) =>
+      [
+        tokens.method(req, res),
+        requestRoute(req),
+        tokens.status(req, res),
+        `${tokens['response-time'](req, res)} ms`,
+        `rid=${req.requestId || '-'}`,
+      ].join(' '),
+    ),
+  );
 }
 
 app.use((req, res, next) => {
   const startedAt = Date.now();
-  const originalJson = res.json.bind(res);
-
-  res.json = body => {
-    if (res.statusCode >= 400 && body && typeof body === 'object') {
-      res.locals.errorMessage =
-        res.locals.errorMessage || body.message || body.error;
-    }
-
-    return originalJson(body);
-  };
-
   res.on('finish', () => {
     if (req.path === '/health' || req.path.startsWith('/api/logs')) {
       return;
     }
 
     if (req.method !== 'GET' || res.statusCode >= 400) {
-      const errorMessage = res.locals.errorMessage;
-
       addLog({
-        action: `${req.method} ${req.originalUrl}`,
-        message: errorMessage
-          ? `Status ${res.statusCode} · ${errorMessage}`
-          : `Status ${res.statusCode}`,
+        action: `${req.method} ${requestRoute(req)}`,
+        message: `Status ${res.statusCode}`,
         user: req.user,
         metadata: {
           statusCode: res.statusCode,
           durationMs: Date.now() - startedAt,
-          errorMessage: errorMessage || undefined,
+          requestId: req.requestId,
         },
       }).catch(err => {
-        console.error('[server] Failed to write request log', err);
+        console.error('[server] Failed to write request log', redactForLog(err));
       });
     }
   });
@@ -102,16 +107,25 @@ app.get('/health', (_req, res) => {
   });
 });
 
-app.use('/auth', authRouter);
-app.use('/api/invitations', invitationsRouter);
-app.use('/api/profiles', profilesRouter);
-app.use('/api/matches', matchesRouter);
-app.use('/api/users', usersRouter);
-app.use('/api/contact', contactRouter);
-app.use('/api/logs', logsRouter);
-app.use('/api/stats', statsRouter);
-app.use('/api/notifications', notificationsRouter);
-app.use('/api/uploads', uploadsRouter);
+// Express restores baseUrl when a router exits. Keep the static mount
+// declaration available to the finish callback, including for errors.
+function mountRouter(prefix, router) {
+  app.use(prefix, (req, _res, next) => {
+    req.logRoutePrefix = prefix;
+    next();
+  }, router);
+}
+
+mountRouter('/auth', authRouter);
+mountRouter('/api/invitations', invitationsRouter);
+mountRouter('/api/profiles', profilesRouter);
+mountRouter('/api/matches', matchesRouter);
+mountRouter('/api/users', usersRouter);
+mountRouter('/api/contact', contactRouter);
+mountRouter('/api/logs', logsRouter);
+mountRouter('/api/stats', statsRouter);
+mountRouter('/api/notifications', notificationsRouter);
+mountRouter('/api/uploads', uploadsRouter);
 
 app.use((req, res) => {
   res.status(404).json({
@@ -120,22 +134,9 @@ app.use((req, res) => {
   });
 });
 
-app.use((err, _req, res, _next) => {
-  console.error(err);
-  const status = err.status || (err.code === 11000 ? 409 : 500);
-
-  res.locals.errorMessage = err.message || 'Unexpected error';
-
-  // Client errors (4xx) may carry a specific code, such as image_not_owned,
-  // which the app maps to its own message. Server errors keep the generic code.
-  const errorCode =
-    status < 500 && typeof err.code === 'string' ? err.code : 'server_error';
-
-  res.status(status).json({
-    error: errorCode,
-    message: err.message || 'Unexpected error',
-  });
-});
+// Unexpected errors return a generic message and a request id. Details go to
+// the server log only (see middleware/errorHandler.js).
+app.use(errorHandler);
 
 async function start(port = PORT) {
   // Validate Firebase config and credentials before accepting requests or

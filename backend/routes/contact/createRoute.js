@@ -1,9 +1,11 @@
 const {getFirestore} = require('../../config/firebase');
 const {notifyContactRequestCreated} = require('../../services/pushNotifications');
 const {emailRegex} = require('./helpers');
+const {redactForLog} = require('../../services/logRedaction');
+const {publicServerError} = require('../../middleware/errorHandler');
 
 function createRoute(router) {
-  router.post('/', async (req, res) => {
+  router.post('/', async (req, res, next) => {
     try {
       const {name, email, phone = '', message} = req.body || {};
 
@@ -55,7 +57,7 @@ function createRoute(router) {
         id: docRef.id,
         name: cleanName,
       }).catch(error => {
-        console.warn('Failed to send contact-request push notification', error);
+        console.warn('Failed to send contact-request push notification', redactForLog(error));
       });
 
       return res.json({
@@ -65,16 +67,11 @@ function createRoute(router) {
         message: 'Contact request saved successfully',
       });
     } catch (err) {
-      console.error('[contact] save failed', {
-        message: err?.message,
-        code: err?.code,
-      });
+      console.error('[contact] save failed', redactForLog(err));
 
-      return res.status(500).json({
-        error: 'contact_save_failed',
-        message: err?.message || 'Failed to save contact request',
-        code: err?.code || undefined,
-      });
+      return next(
+        publicServerError('contact_save_failed', 'Failed to save contact request'),
+      );
     }
   });
 }

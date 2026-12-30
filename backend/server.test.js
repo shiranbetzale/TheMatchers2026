@@ -105,3 +105,20 @@ describe('server.js startup ordering', () => {
     await expect(server.start(0)).rejects.toThrow('scheduler boom');
   });
 });
+
+describe('persisted request privacy', () => {
+  test.each([
+    ['/api/profiles/private-name?search=private-query', 'GET /api/profiles/:id', 401],
+    ['/api/profiles/private-name/unknown?search=private-query', 'GET [unmatched]', 404],
+  ])('uses only declared routes for %s', async (url, action, status) => {
+    setAppEnv('qa');
+    const addLog = jest.fn().mockResolvedValue(undefined);
+    jest.doMock('./services/logStore', () => ({addLog}));
+    const {server} = loadServer();
+    await require('supertest')(server.app).get(url).expect(status);
+    expect(addLog).toHaveBeenCalledTimes(1);
+    const [entry] = addLog.mock.calls[0];
+    expect(entry.action).toBe(action);
+    expect(JSON.stringify(entry)).not.toMatch(/private-name|private-query|search=/);
+  });
+});

@@ -4,9 +4,10 @@ const fakeFirestore = createFakeFirestore();
 
 const fakeStorageDelete = jest.fn(async () => undefined);
 
-const fakeBucketFile = jest.fn(() => ({
+const fakeBucketFile = jest.fn(path => ({
   save: jest.fn(async () => undefined),
   delete: fakeStorageDelete,
+  getSignedUrl: jest.fn(async () => [`https://signed.example/${encodeURIComponent(path)}?sig=test`]),
 }));
 
 const fakeBucket = {

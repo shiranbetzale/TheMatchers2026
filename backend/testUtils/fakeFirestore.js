@@ -95,6 +95,15 @@ function createFakeFirestore() {
             const existing = options.merge ? getMap(name).get(docId) || {} : {};
             getMap(name).set(docId, {...existing, ...data});
           },
+          // Like Firestore: fails with ALREADY_EXISTS (code 6) when present.
+          async create(data) {
+            if (getMap(name).has(docId)) {
+              const error = new Error(`ALREADY_EXISTS: ${docId}`);
+              error.code = 6;
+              throw error;
+            }
+            getMap(name).set(docId, {...data});
+          },
           async update(data) {
             const existing = getMap(name).get(docId) || {};
             getMap(name).set(docId, {...existing, ...data});
@@ -123,6 +132,19 @@ function createFakeFirestore() {
 
   return {
     collection,
+    // Single-process stand-in for a transaction: reads and writes go straight
+    // to the fake store, and a throw from `fn` leaves earlier writes in place,
+    // so the callers under test must validate before they write.
+    async runTransaction(fn) {
+      const transaction = {
+        get: ref => ref.get(),
+        set: (ref, data, options) => ref.set(data, options),
+        update: (ref, data) => ref.update(data),
+        create: (ref, data) => ref.create(data),
+        delete: ref => ref.delete(),
+      };
+      return fn(transaction);
+    },
     // Like a Firestore batch: every update must target an existing document.
     // All operations are checked before any of them is applied.
     batch() {

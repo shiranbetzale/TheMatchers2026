@@ -1,4 +1,5 @@
 const User = require('../../models/User');
+const {nowSeconds} = require('../../services/sessionRevocation');
 const {requireAuth} = require('../../middleware/auth');
 const {
   allowedRoles,
@@ -55,7 +56,9 @@ function updateRoute(router) {
       }
 
       if (password) {
-        user.setPassword(password);
+        await user.setPassword(password);
+        // Every session issued before this change stops being accepted.
+        user.sessionsValidAfter = nowSeconds();
       }
 
       await user.save();

@@ -7,11 +7,19 @@ function createTestApp(path, router) {
   app.use(path, router);
   app.use((err, _req, res, _next) => {
     const status = err.status || 500;
-    // Mirrors server.js: a specific client-error code is returned as `error`.
-    const code =
-      status < 500 && typeof err.code === 'string' ? err.code : null;
+    // Mirrors server.js and middleware/errorHandler.js: a specific client-error
+    // code is returned as `error`. A 5xx returns only its fixed public code, or
+    // the generic code, never the error message.
+    if (status >= 500) {
+      res.status(status).json({
+        error: err.publicCode || 'server_error',
+        message: err.publicMessage,
+      });
+      return;
+    }
+    const code = typeof err.code === 'string' ? err.code : null;
     res.status(status).json({
-      error: code || err.message || 'server_error',
+      error: code || err.message || 'request_failed',
       field: err.field,
     });
   });
@@ -29,7 +37,7 @@ async function createAuthedUser(User, overrides = {}) {
   });
 
   if (typeof user.setPassword === 'function') {
-    user.setPassword('password123');
+    await user.setPassword('password123');
   }
 
   await user.save();

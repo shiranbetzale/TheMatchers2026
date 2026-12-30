@@ -1,9 +1,10 @@
 const {admin} = require('../../config/firebase');
-const {normalizePhone, normalizeLocalPhone, toInternationalPhone} = require('./phone');
+const {normalizePhone, normalizeLocalPhone} = require('./phone');
 const {findUserByPhone} = require('./userLookup');
-const {requireFields, createHttpError} = require('./validation');
-const {createCandidateToken} = require('./tokens');
-const {requestTwilioVerify} = require('./twilio');
+const {requireFields} = require('./validation');
+const {createCandidateToken, tokenExpiresAt} = require('./tokens');
+const {publicHttpError, temporaryUnavailable} = require('../../middleware/errorHandler');
+const {rateLimit, ipKey, phoneKey, HOUR, MINUTE} = require('../../services/rateLimit');
 
 // Logs never include phone numbers, codes or tokens: only the outcome and a
 // machine-readable reason, so support can diagnose failures safely.
@@ -11,20 +12,48 @@ function logAuthEvent(event, details = {}) {
   console.warn(`[candidate-auth] ${event}`, details);
 }
 
-async function requireActiveMatchmaker(matchmakerPhone) {
-  const matchmaker = await findUserByPhone(matchmakerPhone);
+// Every failed candidate verification gives this same answer, whether the
+// SMS code, the Firebase token, the phone, or the matchmaker link was wrong.
+// A caller cannot learn which part was wrong, or whether a phone is a matchmaker.
+const invalidCandidateSession = () =>
+  publicHttpError(401, 'invalid_credentials', 'The verification could not be completed');
+
+const sendCodeLimits = [
+  rateLimit({name: 'candidate-send-phone', limit: 5, windowMs: HOUR, keys: phoneKey('candidate-send', 'phone')}),
+  rateLimit({name: 'candidate-send-ip', limit: 60, windowMs: HOUR, keys: ipKey('candidate-send')}),
+];
+
+const verifyLimits = [
+  rateLimit({name: 'candidate-verify-phone', limit: 10, windowMs: 15 * MINUTE, keys: phoneKey('candidate-verify', 'phone')}),
+  rateLimit({name: 'candidate-verify-ip', limit: 100, windowMs: 15 * MINUTE, keys: ipKey('candidate-verify')}),
+];
+
+// Returns the active matchmaker or null. A database failure is a temporary
+// failure (503), never a "no matchmaker" answer.
+async function findActiveMatchmaker(matchmakerPhone) {
+  let matchmaker;
+
+  try {
+    matchmaker = await findUserByPhone(matchmakerPhone);
+  } catch (error) {
+    throw temporaryUnavailable(error);
+  }
 
   if (
     !matchmaker ||
     matchmaker.isActive === false ||
     (matchmaker.role !== 'matchmaker' && matchmaker.role !== 'admin')
   ) {
-    logAuthEvent('matchmaker-not-found');
-    throw createHttpError('matchmaker not found', 404);
+    return null;
   }
 
   return matchmaker;
 }
+
+// The Firebase Admin SDK reports a bad or expired token with an auth/* code.
+// Anything else is a failure of the service, not of the caller's credential.
+const isInvalidFirebaseToken = error =>
+  typeof error?.code === 'string' && error.code.startsWith('auth/');
 
 function buildCandidateSession(matchmaker, phone, matchmakerPhone) {
   return {
@@ -39,20 +68,19 @@ function buildCandidateSession(matchmaker, phone, matchmakerPhone) {
       matchmakerId: String(matchmaker.id || matchmaker._id),
     },
     token: createCandidateToken(matchmaker, phone),
+    expiresAt: tokenExpiresAt(),
     nextScreen: 'ChildrenScreen',
   };
 }
 
 function candidateRoutes(router) {
-  // Precheck for the Firebase SMS flow: the client sends the SMS only after
-  // the matchmaker has been validated here.
-  router.post('/candidate/send-code', async (req, res, next) => {
+  // The SMS is sent by Firebase from the app. This endpoint answers the same
+  // way for every phone, so it cannot be used to find out which numbers are
+  // matchmakers. The rate limits above bound how many SMS one phone can receive.
+  router.post('/candidate/send-code', ...sendCodeLimits, async (req, res, next) => {
     try {
       requireFields(['phone', 'matchmakerPhone'], req.body);
-
-      const matchmakerPhone = normalizePhone(req.body.matchmakerPhone);
-
-      await requireActiveMatchmaker(matchmakerPhone);
+      normalizePhone(req.body.matchmakerPhone);
 
       res.json({
         ok: true,
@@ -63,57 +91,12 @@ function candidateRoutes(router) {
     }
   });
 
-  router.post('/candidate/send-voice-code', async (req, res, next) => {
-    try {
-      requireFields(['phone', 'matchmakerPhone'], req.body);
-
-      const phone = normalizeLocalPhone(req.body.phone);
-      const matchmakerPhone = normalizePhone(req.body.matchmakerPhone);
-
-      await requireActiveMatchmaker(matchmakerPhone);
-
-      await requestTwilioVerify('Verifications', {
-        To: toInternationalPhone(phone),
-        Channel: 'call',
-      });
-
-      res.json({ok: true, channel: 'call'});
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  router.post('/candidate/verify-voice-code', async (req, res, next) => {
-    try {
-      requireFields(['phone', 'matchmakerPhone', 'code'], req.body);
-
-      const phone = normalizeLocalPhone(req.body.phone);
-      const matchmakerPhone = normalizePhone(req.body.matchmakerPhone);
-      const matchmaker = await requireActiveMatchmaker(matchmakerPhone);
-
-      const verification = await requestTwilioVerify('VerificationCheck', {
-        To: toInternationalPhone(phone),
-        Code: String(req.body.code).replace(/\D/g, ''),
-      });
-
-      if (verification.status !== 'approved') {
-        logAuthEvent('voice-code-rejected', {status: verification.status});
-        throw createHttpError('invalid candidate code', 401);
-      }
-
-      res.json(buildCandidateSession(matchmaker, phone, matchmakerPhone));
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  router.post('/candidate/verify-firebase', async (req, res, next) => {
+  router.post('/candidate/verify-firebase', ...verifyLimits, async (req, res, next) => {
     try {
       requireFields(['phone', 'matchmakerPhone', 'firebaseIdToken'], req.body);
 
       const phone = normalizeLocalPhone(req.body.phone);
       const matchmakerPhone = normalizePhone(req.body.matchmakerPhone);
-      const matchmaker = await requireActiveMatchmaker(matchmakerPhone);
 
       let decodedToken;
 
@@ -122,15 +105,26 @@ function candidateRoutes(router) {
           .auth()
           .verifyIdToken(String(req.body.firebaseIdToken));
       } catch (error) {
+        if (!isInvalidFirebaseToken(error)) {
+          throw temporaryUnavailable(error);
+        }
+
         logAuthEvent('firebase-token-rejected', {code: error?.code || 'unknown'});
-        throw createHttpError('invalid firebase token', 401);
+        throw invalidCandidateSession();
       }
 
       const verifiedPhone = normalizeLocalPhone(decodedToken.phone_number);
 
       if (!verifiedPhone || verifiedPhone !== phone) {
         logAuthEvent('firebase-phone-mismatch');
-        throw createHttpError('phone mismatch', 401);
+        throw invalidCandidateSession();
+      }
+
+      const matchmaker = await findActiveMatchmaker(matchmakerPhone);
+
+      if (!matchmaker) {
+        logAuthEvent('matchmaker-link-rejected');
+        throw invalidCandidateSession();
       }
 
       res.json(buildCandidateSession(matchmaker, phone, matchmakerPhone));

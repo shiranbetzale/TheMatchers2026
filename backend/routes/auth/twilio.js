@@ -33,8 +33,7 @@ async function requestTwilioVerify(path, params) {
   if (!response.ok) {
     console.error('Twilio Verify request failed', {
       status: response.status,
-      code: result.code,
-      message: result.message,
+      code: typeof result.code === 'number' ? result.code : undefined,
     });
     throw createHttpError('voice verification failed', 502);
   }
