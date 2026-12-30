@@ -1,4 +1,8 @@
-export {getInitialWizardValues, getAllWizardFields} from './fieldDefaults';
+export {
+  getInitialWizardValues,
+  getAllWizardFields,
+  getNewCandidateDefaultValues,
+} from './fieldDefaults';
 export {
   normalizeStatusForWizard,
   normalizeName,

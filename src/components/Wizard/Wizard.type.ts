@@ -10,6 +10,7 @@ export type WizardStepComponentProps = {
   onChangeMany: (values: WizardFormValues) => void;
   headerAction?: ReactNode;
   isRestoring?: boolean;
+  isEditMode?: boolean;
 };
 
 export type WizardStep = {

@@ -2,6 +2,7 @@ import Wizard from '../components/Wizard/Wizard';
 import AllCardsScreen from '../screens/AllCardsScreen/AllCardsScreen';
 import ArchiveScreen from '../screens/ArchiveScreen/ArchiveScreen';
 import ContactScreen from '../screens/ContactScreen/ContactScreen';
+import ChildrenScreen from '../screens/ChildrenScreen/ChildrenScreen';
 import ContactRequestsScreen from '../screens/ContactRequestsScreen/ContactRequestsScreen';
 import EditFormScreen from '../screens/EditFormScreen/EditFormScreen';
 import HomeScreen from '../screens/HomeScreen/HomeScreen';
@@ -71,6 +72,12 @@ export const drawerData = [
     component: LogsScreen,
     title: 'logs',
     allowedRoles: ['admin'],
+  },
+  {
+    name: 'ChildrenScreen',
+    component: ChildrenScreen,
+    title: 'myChildren',
+    allowedRoles: ['user'],
   },
   {
     name: 'Wizard',

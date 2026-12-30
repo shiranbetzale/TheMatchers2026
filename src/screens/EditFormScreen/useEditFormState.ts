@@ -8,7 +8,6 @@ import {
   buildMatchmakerOptions,
   getProfileId,
   normalizeName,
-  normalizePhone,
 } from './EditFormScreen.helpers';
 import {getInitialFormValues, getProfileFormValues} from './EditFormScreen.formValues';
 
@@ -57,11 +56,6 @@ export const useEditFormState = () => {
           profile = profiles.find(
             (item: any) =>
               String(item._id || item.id || '') === String(cardProfileId),
-          );
-        } else if (card?.phone) {
-          profile = profiles.find(
-            (item: any) =>
-              normalizePhone(item.phone) === normalizePhone(card.phone),
           );
         }
 
@@ -133,24 +127,13 @@ export const useEditFormState = () => {
       return cardProfileId;
     }
 
-    if (loadedProfileId) {
-      return loadedProfileId;
-    }
-
-    if (!card?.phone) {
-      return '';
-    }
-
-    const matched = profilesCache.find(
-      (item: any) => normalizePhone(item.phone) === normalizePhone(card.phone),
-    );
-
-    return String(matched?._id || matched?.id || '');
+    // Children can share a phone number, so a phone match could pick the wrong
+    // child. Only the profile id identifies the card being edited.
+    return loadedProfileId;
   };
 
   const partnerSuggestions = useMemo(() => {
     const currentProfileId = String(card?.profileId || '');
-    const currentPhone = normalizePhone(card?.phone);
     const selectedMatchmakerId = String(
       formValues.collaborationMatchmaker || '',
     ).trim();
@@ -158,7 +141,6 @@ export const useEditFormState = () => {
     return profilesCache
       .filter(profile => {
         const profileId = String(profile._id || profile.id || '');
-        const phone = normalizePhone(profile.phone);
         const relationshipStatus = String(profile.relationshipStatus || '');
         const assignedMatchmaker = String(
           profile.assignedMatchmaker || '',
@@ -166,7 +148,6 @@ export const useEditFormState = () => {
 
         return (
           profileId !== currentProfileId &&
-          phone !== currentPhone &&
           (!selectedMatchmakerId ||
             assignedMatchmaker === selectedMatchmakerId) &&
           relationshipStatus !== 'engaged' &&

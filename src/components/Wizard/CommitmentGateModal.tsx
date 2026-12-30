@@ -96,7 +96,7 @@ const CommitmentGateModal = ({
               />
             </CustomButton>
             <CustomButton
-              variant="danger"
+              variant="secondary"
               style={styles.commitmentDeclineButton}
               disabled={isLeaving}
               onPress={onDecline}>
