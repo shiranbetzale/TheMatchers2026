@@ -7,6 +7,7 @@ import Clipboard from '@react-native-clipboard/clipboard';
 import CustomText from '../../components/CustomText/CustomText';
 import CustomButton from '../../components/CustomButton/CustomButton';
 import CopyIcon from '../../components/CopyIcon/CopyIcon';
+import LegalLinks from '../../components/LegalLinks/LegalLinks';
 import HomeScreen from '../HomeScreen/HomeScreen';
 import WhiteCard from '../../components/WhiteCard/WhiteCard';
 import api from '../../services/api';
@@ -157,6 +158,7 @@ const LogsScreen = () => {
           refreshing={isRefreshing}
           onRefresh={fetchLogs}
           contentContainerStyle={styles.listContent}
+          ListFooterComponent={<LegalLinks />}
           renderItem={({item}) => {
             const createdAt = item.createdAt || item.timestamp;
             const userLabel = [item.userName, item.userPhone]

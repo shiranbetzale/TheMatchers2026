@@ -11,7 +11,10 @@ import {useLoginState} from './useLoginState';
 
 type UseCandidateVerificationArgs = ReturnType<typeof useLoginState>;
 
-export const useCandidateVerification = (state: UseCandidateVerificationArgs) => {
+export const useCandidateVerification = (
+  state: UseCandidateVerificationArgs,
+  onAuthenticated: () => void = () => undefined,
+) => {
   const {t} = useLanguage();
   const {showMessage} = useMessage();
   const {
@@ -101,6 +104,7 @@ export const useCandidateVerification = (state: UseCandidateVerificationArgs) =>
         id: candidateAuth.user.id,
         phone: cleanCandidatePhone,
       });
+      onAuthenticated();
       registerForPushNotifications();
 
       setMobile('');

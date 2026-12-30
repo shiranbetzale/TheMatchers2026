@@ -11,6 +11,9 @@
   "codeCar": "Car code",
   "phoneNumber": "Phone number",
   "terms": "Terms of use",
+  "privacyPolicy": "Privacy policy",
+  "legalAgreement": "By continuing you agree to the",
+  "legalAnd": "and",
   "welcome": "Welcome",
   "loginEyebrow": "Private matchmaking system",
   "loginSubtitle": "Log in to the matchmaking system securely and efficiently",
@@ -588,5 +591,8 @@
   "selectForShare": "Select for sharing",
   "defaultImageLabel": "Default",
   "setAsDefaultImage": "Set as default",
-  "defaultImageHint": "The picture marked with V is the default and will be shown on the matched candidate's card"
+  "defaultImageHint": "The picture marked with V is the default and will be shown on the matched candidate's card",
+  "notifConsentMatchmaker": "You confirm that you receive notifications from the system.",
+  "notifConsentCandidate": "I agree to receive notifications from my matchmaker and from the system about the matching process.",
+  "notifConsentPrefix": "I have read and agree to the Terms of Use and Privacy Policy. "
 }

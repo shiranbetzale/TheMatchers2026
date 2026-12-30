@@ -11,6 +11,9 @@
   "codeCar": "קוד הרכב",
   "phoneNumber": "מספר טלפון",
   "terms": "תנאי שימוש",
+  "privacyPolicy": "מדיניות פרטיות",
+  "legalAgreement": "את/ה מסכימ/ה ל",
+  "legalAnd": "ול",
   "welcome": "ברוכים הבאים",
   "loginEyebrow": "מערכת שידוכים פרטית",
   "loginSubtitle": "כניסה למערכת השידוכים בצורה מסודרת ומאובטחת",
@@ -588,5 +591,8 @@
   "selectForShare": "בחירה לשיתוף",
   "defaultImageLabel": "ברירת מחדל",
   "setAsDefaultImage": "קביעה כברירת מחדל",
-  "defaultImageHint": "התמונה המסומנת בV היא ברירת המחדל, והיא תוצג בכרטיס המשודך"
+  "defaultImageHint": "התמונה המסומנת בV היא ברירת המחדל, והיא תוצג בכרטיס המשודך",
+  "notifConsentMatchmaker": "אתה מאשר/ת קבלת התראות מהמערכת.",
+  "notifConsentCandidate": "אני מסכים/ה לקבל התראות מהשדכן/ית ומהמערכת בנוגע לתהליך השידוך.",
+  "notifConsentPrefix": "קראתי ואני מסכים/ה לתנאי השימוש ולמדיניות הפרטיות. "
 }

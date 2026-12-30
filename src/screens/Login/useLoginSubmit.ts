@@ -15,7 +15,10 @@ import {useLoginState} from './useLoginState';
 
 type UseLoginSubmitArgs = ReturnType<typeof useLoginState>;
 
-export const useLoginSubmit = (state: UseLoginSubmitArgs) => {
+export const useLoginSubmit = (
+  state: UseLoginSubmitArgs,
+  onAuthenticated: () => void = () => undefined,
+) => {
   const {t} = useLanguage();
   const {showMessage} = useMessage();
   const {
@@ -75,6 +78,7 @@ export const useLoginSubmit = (state: UseLoginSubmitArgs) => {
       if (isMatchmakerLogin) {
         await loginWithPassword(cleanMobile, cleanPassword);
         hasBackendSession = true;
+        onAuthenticated();
       } else {
         try {
           const confirmation = await sendCandidateCode(

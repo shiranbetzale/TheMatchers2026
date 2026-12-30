@@ -10,6 +10,7 @@ import {clearSession, getSessionUser} from '../../services/session';
 import {useLanguage} from '../../utils/LanguageProvider';
 import {styles} from './DrawerNavigation.style';
 import {getDrawerIcon} from './DrawerNavigation.helpers';
+import LegalLinks from '../LegalLinks/LegalLinks';
 
 const CustomDrawerContent = (props: DrawerContentComponentProps) => {
   const {descriptors, navigation, state} = props;
@@ -147,6 +148,8 @@ const CustomDrawerContent = (props: DrawerContentComponentProps) => {
 
         <CustomText text="logout" customStyle={styles.logoutText} />
       </CustomButton>
+
+      <LegalLinks />
     </DrawerContentScrollView>
   );
 };

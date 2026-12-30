@@ -6,6 +6,9 @@ import WhiteCard from '../../components/WhiteCard/WhiteCard';
 import CustomText from '../../components/CustomText/CustomText';
 import CustomInput from '../../components/CustomInput/CustomInput';
 import CustomButton from '../../components/CustomButton/CustomButton';
+import LegalLinks from '../../components/LegalLinks/LegalLinks';
+import NotificationConsent from '../../components/LegalLinks/NotificationConsent';
+import {useNotificationConsent} from './useNotificationConsent';
 import CustomTab from '../../components/CustomTab/CustomTab';
 import GlobeSvg from '../../assets/images/globe.svg';
 
@@ -42,12 +45,16 @@ const Login = () => {
     handleTabPress,
   } = state;
 
-  const {handleLoginApp} = useLoginSubmit(state);
+  const notificationConsent = useNotificationConsent(isMatchmakerLogin);
+  const {handleLoginApp} = useLoginSubmit(
+    state,
+    notificationConsent.persistAfterAuth,
+  );
   const {
     handleResendCandidateCode,
     handleVerifyCandidateCode,
     closeCandidateCodeModal,
-  } = useCandidateVerification(state);
+  } = useCandidateVerification(state, notificationConsent.persistAfterAuth);
 
   return (
     <>
@@ -128,15 +135,27 @@ const Login = () => {
                 )}
               </View>
 
+              {notificationConsent.isRequired ? (
+                <View style={styles.space}>
+                  <NotificationConsent
+                    checked={notificationConsent.checked}
+                    isMatchmaker={isMatchmakerLogin}
+                    onToggle={notificationConsent.toggle}
+                  />
+                </View>
+              ) : null}
+
               <View style={styles.space}>
                 <CustomButton
                   text="login"
                   onPress={handleLoginApp}
-                  isDisabled={isSubmitting}
+                  isDisabled={isSubmitting || !notificationConsent.canSubmit}
                   customStyle={styles.loginButton}
                   customTextStyle={styles.loginButtonText}
                 />
               </View>
+
+              <LegalLinks />
             </View>
           </WhiteCard>
         </HomeScreen>
