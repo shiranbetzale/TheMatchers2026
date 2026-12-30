@@ -1,14 +1,24 @@
-const Profile = require('../../models/Profile');
 const {sendPushNotification} = require('./send');
 const {getAdminTokens, getAllUserTokens} = require('./tokens');
 const {normalizeRelationshipStatus} = require('./relationshipStatusText');
 
-async function notifyProfileCreated(profile) {
-  const profileName = profile.fullName || profile.name || 'כרטיס חדש';
+const Profile = require('../../models/Profile');
+const {relationshipContent, meetingContent} = require('./content');
 
+// Missing or unavailable profiles must not prevent the original notification.
+async function readProfile(id) {
+  if (!id) return null;
+  try {
+    return await Profile.findById(id);
+  } catch {
+    return null;
+  }
+}
+
+async function notifyProfileCreated(profile) {
   return sendPushNotification({
     title: 'כרטיס חדש נוסף',
-    body: `${profileName} נוסף/ה למאגר השידוכים`,
+    body: 'נוסף כרטיס חדש למאגר השידוכים',
     data: {
       type: 'profile_created',
       targetScreen: 'MatchCardsScreen',
@@ -18,11 +28,9 @@ async function notifyProfileCreated(profile) {
 }
 
 async function notifyContactRequestCreated(contactRequest) {
-  const senderName = contactRequest.name || 'פונה חדש/ה';
-
   return sendPushNotification({
     title: 'פנייה חדשה',
-    body: `${senderName} שלח/ה פנייה חדשה`,
+    body: 'התקבלה פנייה חדשה',
     data: {
       type: 'contact_request_created',
       targetScreen: 'ContactRequestsScreen',
@@ -32,131 +40,82 @@ async function notifyContactRequestCreated(contactRequest) {
   });
 }
 
-async function notifyProfileRelationshipStatus(profile, status) {
-  const relationshipStatus = normalizeRelationshipStatus(status);
-  const profileName = profile.fullName || profile.name || 'משודך/ת';
-  let partnerName = profile.partnerName || '';
-
-  if (!partnerName && profile.partnerProfileId) {
-    const partner = await Profile.findById(profile.partnerProfileId);
-    partnerName = partner?.fullName || partner?.name || '';
-  }
-
-  const statusText = relationshipStatus === 'married' ? 'התחתנו' : 'התארסו';
-  const body = partnerName
-    ? `${profileName} ו-${partnerName} ${statusText}`
-    : `${profileName} ${statusText}`;
-
+async function sendRelationship(status, profile, partner, ids) {
+  const {title, body, titleEn, bodyEn} = relationshipContent(
+    status,
+    profile,
+    partner,
+  );
   return sendPushNotification({
-    title: 'מזל טוב!',
+    title,
     body,
     data: {
       type: 'relationship_status',
       targetScreen: 'ArchiveScreen',
-      profileId: profile.id,
-      partnerProfileId: profile.partnerProfileId || '',
-      status: relationshipStatus,
+      ...ids,
+      status,
+      titleEn,
+      bodyEn,
     },
     tokens: await getAllUserTokens(),
   });
+}
+
+async function notifyProfileRelationshipStatus(profile, status) {
+  const partner = profile.partnerOutsideApp
+    ? null
+    : await readProfile(profile.partnerProfileId);
+  return sendRelationship(
+    normalizeRelationshipStatus(status),
+    profile,
+    partner || {fullName: profile.partnerName},
+    {profileId: profile.id},
+  );
 }
 
 async function notifyRelationshipStatus(match, status) {
-  const relationshipStatus = normalizeRelationshipStatus(status);
-  const candidate =
-    typeof match.candidate === 'object'
-      ? match.candidate
-      : await Profile.findById(match.candidate);
-  const matchWith =
-    typeof match.matchWith === 'object'
-      ? match.matchWith
-      : await Profile.findById(match.matchWith);
+  const [candidate, partner] = await Promise.all([
+    readProfile(match.candidate),
+    readProfile(match.matchWith),
+  ]);
+  return sendRelationship(
+    normalizeRelationshipStatus(status),
+    candidate,
+    partner,
+    {matchId: match.id},
+  );
+}
 
-  if (!candidate || !matchWith) {
-    return {successCount: 0, failureCount: 0};
-  }
-
-  const statusText = relationshipStatus === 'married' ? 'התחתנו' : 'התארסו';
+function sendMeeting(kind, profile, partner, tokens, data) {
+  const {title, body, titleEn, bodyEn} = meetingContent(
+    kind,
+    profile,
+    partner || {fullName: profile.partnerName},
+  );
   return sendPushNotification({
-    title: 'מזל טוב!',
-    body: `${candidate.fullName} ו-${matchWith.fullName} ${statusText}`,
-    data: {
-      type: 'relationship_status',
-      targetScreen: 'ArchiveScreen',
-      matchId: match.id,
-      status: relationshipStatus,
-    },
-    tokens: await getAllUserTokens(),
+    title,
+    body,
+    data: {...data, profileId: profile.id, titleEn, bodyEn},
+    tokens,
   });
 }
 
-function formatMeetingDate(value) {
-  const date = value ? new Date(value) : null;
-
-  if (!date || Number.isNaN(date.getTime())) {
-    return '';
-  }
-
-  return date.toLocaleDateString('he-IL', {
-    timeZone: 'Asia/Jerusalem',
-    day: 'numeric',
-    month: 'numeric',
-  });
-}
-
-async function notifyMeetingScheduled(profile, tokens) {
-  const profileName = profile.fullName || profile.name || 'משודך/ת';
-  const partnerName = profile.partnerName || '';
-  const coupleText = partnerName
-    ? `${profileName} ו-${partnerName}`
-    : profileName;
-  const details = [
-    formatMeetingDate(profile.meetingDate),
-    profile.meetingTime || '',
-    profile.meetingLocation || '',
-  ]
-    .filter(Boolean)
-    .join(', ');
-
-  return sendPushNotification({
-    title: 'נקבעה פגישה',
-    body: details
-      ? `${coupleText}: נקבעה פגישה (${details})`
-      : `${coupleText}: נקבעה פגישה`,
-    data: {
+function notifyMeetingScheduled(profile, tokens, partner, rescheduled = false) {
+  return sendMeeting(
+    rescheduled ? 'rescheduled' : 'scheduled',
+    profile,
+    partner,
+    tokens,
+    {
       type: 'meeting_scheduled',
-      profileId: profile.id,
-      meetingDate: profile.meetingDate || '',
-      meetingTime: profile.meetingTime || '',
     },
-    tokens,
-  });
+  );
 }
 
-async function notifyMeetingReminder(profile, reminderType, tokens) {
-  const profileName = profile.fullName || profile.name || 'משודך/ת';
-  const partnerName = profile.partnerName || '';
-  const meetingTime = profile.meetingTime || '';
-  const location = profile.meetingLocation || '';
-  const reminderText = reminderType === 'day' ? 'מחר' : 'בעוד שעתיים';
-  const coupleText = partnerName
-    ? `${profileName} ו-${partnerName}`
-    : profileName;
-  const details = [meetingTime, location].filter(Boolean).join(', ');
-
-  return sendPushNotification({
-    title: 'תזכורת לפגישה',
-    body: details
-      ? `${coupleText}: הפגישה ${reminderText} (${details})`
-      : `${coupleText}: הפגישה ${reminderText}`,
-    data: {
-      type: 'meeting_reminder',
-      reminderType,
-      profileId: profile.id,
-      meetingDate: profile.meetingDate || '',
-      meetingTime,
-    },
-    tokens,
+function notifyMeetingReminder(profile, reminderType, tokens, partner) {
+  return sendMeeting('reminder', profile, partner, tokens, {
+    type: 'meeting_reminder',
+    reminderType,
   });
 }
 

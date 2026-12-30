@@ -11,6 +11,7 @@ export const saveMeetingToServer = async (
   meetingTrackingPartnerId: string,
   showMessage: ShowMessage,
   t: Translate,
+  options: {reschedule?: boolean} = {},
 ): Promise<boolean> => {
   try {
     let profileId = currentCard.profileId;
@@ -67,6 +68,7 @@ export const saveMeetingToServer = async (
     }
 
     await api.put(`/api/profiles/${profileId}`, {
+      reschedule: options.reschedule === true,
       meetingStatus: currentCard.meetingStatus || 'available',
       meetingDate:
         currentCard.meetingStatus === 'busy' ? currentCard.meetingDate : '',
@@ -99,6 +101,7 @@ export const saveMeetingToServer = async (
           '/api/matches/tracking',
           {
             candidateId: profileId,
+            reschedule: options.reschedule === true,
             matchWithId: trackedPartnerId,
             meetingStatus: currentCard.meetingStatus || 'available',
             meetingDate:
@@ -133,7 +136,9 @@ export const saveMeetingToServer = async (
         ? 'errorProfileAccessDenied'
         : status === 404
           ? 'profileNotFoundForUpdate'
-          : 'errorServer';
+          : status === 409
+            ? 'activeMeetingExists'
+            : 'errorServer';
 
     showMessage({type: 'error', message: t(messageKey)});
     return false;

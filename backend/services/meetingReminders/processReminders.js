@@ -2,6 +2,7 @@ const Profile = require('../../models/Profile');
 const {TWO_HOURS_MS} = require('./constants');
 const {getMeetingDateTime, getReminderMeetingKey} = require('./meetingTime');
 const {sendReminder} = require('./sendReminder');
+const {redactForLog} = require('../logRedaction');
 
 let isReminderRunActive = false;
 
@@ -82,7 +83,7 @@ async function processMeetingReminders() {
       );
     }
   } catch (error) {
-    console.warn('Meeting reminder job failed', error);
+    console.warn('Meeting reminder job failed', redactForLog(error));
   } finally {
     isReminderRunActive = false;
   }

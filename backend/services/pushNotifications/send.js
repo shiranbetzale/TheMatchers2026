@@ -2,6 +2,7 @@ const admin = require('firebase-admin');
 const {getFirebaseApp} = require('../../config/firebase');
 const DeviceToken = require('../../models/DeviceToken');
 const {getMatchmakerTokens} = require('./tokens');
+const {scrubString} = require('../logRedaction');
 
 async function sendPushNotification({title, body, data = {}, tokens}) {
   const app = getFirebaseApp();
@@ -88,9 +89,9 @@ async function sendPushNotification({title, body, data = {}, tokens}) {
       'Push notification failures',
       response.responses
         .map((result, index) => ({
-          tokenPrefix: targetTokens[index]?.slice(0, 12),
+          index,
           code: result.error?.code,
-          message: result.error?.message,
+          message: scrubString(result.error?.message || ''),
         }))
         .filter(item => item.code || item.message),
     );

@@ -1,9 +1,4 @@
-const Profile = require('../../models/Profile');
-const {
-  normalizeName,
-  getProfileName,
-  canManageMatchPair,
-} = require('./helpers');
+const {getProfileName, canManageMatchPair} = require('./helpers');
 
 // Partner synchronization changes two profiles. Every change is staged in the
 // request's ProfileWriteSet and committed as one batch. `context` is
@@ -18,38 +13,37 @@ function partnerSyncError(message, code, status) {
   return error;
 }
 
+// The partner is the profile named by partnerProfileId, and nothing else. A
+// partner is never found by name: two profiles can share a name, and a name
+// match could change the wrong candidate.
 async function resolvePartnerProfile(profile, {user, writes}) {
-  if (!profile || profile.partnerOutsideApp) {
+  if (!profile || profile.partnerOutsideApp || !profile.partnerProfileId) {
     return null;
   }
 
-  if (profile.partnerProfileId) {
-    const partner = await writes.load(profile.partnerProfileId);
+  const partner = await writes.load(profile.partnerProfileId);
 
-    if (partner && canManageMatchPair(user, profile, partner)) {
-      return partner;
-    }
-  }
-
-  const partnerName = normalizeName(profile.partnerName);
-
-  if (!partnerName) {
-    return null;
-  }
-
-  const profiles = await Profile.find({});
-
-  for (const item of profiles) {
-    if (
-      String(item.id) !== String(profile.id) &&
-      normalizeName(getProfileName(item)) === partnerName &&
-      canManageMatchPair(user, profile, item)
-    ) {
-      return writes.register(item);
-    }
+  if (partner && canManageMatchPair(user, profile, partner)) {
+    return partner;
   }
 
   return null;
+}
+
+// A partner may be linked to one profile only. Linking to a partner that is
+// already linked to another profile is refused, so no one-sided link is left.
+function assertPartnerNotLinkedElsewhere(profile, partner) {
+  if (
+    partner &&
+    partner.partnerProfileId &&
+    String(partner.partnerProfileId) !== String(profile.id)
+  ) {
+    throw partnerSyncError(
+      'The partner profile is already linked to another profile',
+      'partner_already_linked',
+      409,
+    );
+  }
 }
 
 // A relationship or a busy meeting names a partner. When the partner is not in
@@ -77,6 +71,7 @@ async function syncPartnerRelationship(profile, relationshipStatus, context) {
 
   const partner = await resolvePartnerProfile(profile, context);
   assertPartnerResolved(profile, partner, 'relationship');
+  assertPartnerNotLinkedElsewhere(profile, partner);
 
   if (!partner) {
     return null;
@@ -158,6 +153,7 @@ async function syncPartnerMeeting(profile, previousPartner, context) {
   if (isBusy) {
     assertPartnerResolved(profile, currentPartner, 'meeting');
   }
+  assertPartnerNotLinkedElsewhere(profile, currentPartner);
 
   const partnerChanged =
     previousPartner &&

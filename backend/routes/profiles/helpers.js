@@ -1,7 +1,35 @@
-function logDev(...args) {
-  if (process.env.NODE_ENV !== 'production') {
-    console.log(...args);
+const {redactForLog} = require('../../services/logRedaction');
+const User = require('../../models/User');
+
+// The matchmaker or admin a profile is assigned to must be an active staff
+// account now. The id comes from a client, so it is never trusted on its own.
+async function resolveActiveMatchmaker(id) {
+  const value = String(id || '').trim();
+  const user = value ? await User.findById(value) : null;
+
+  if (
+    !user ||
+    user.isActive === false ||
+    (user.role !== 'matchmaker' && user.role !== 'admin')
+  ) {
+    throw createAccessError(
+      'The matchmaker assignment is not valid',
+      'invalid_matchmaker',
+      400,
+    );
   }
+
+  return user;
+}
+
+// Diagnostic output for local development only. Silent in production, and
+// every argument is redacted, so names, phones and e-mails never reach logs.
+function logDev(...args) {
+  if (process.env.NODE_ENV === 'production') {
+    return;
+  }
+
+  console.log(...args.map(arg => redactForLog(arg)));
 }
 
 function normalizeName(value) {
@@ -48,12 +76,73 @@ function canAccessProfile(user, profile) {
     return false;
   }
 
+  // A stale staff assignment must never grant a plain account access.
+  if (user.role === 'user') {
+    return isOwnedBy(user, profile);
+  }
+
   return (
     user.role === 'admin' ||
     String(profile.assignedMatchmaker || '') === String(user.id) ||
-    String(profile.collaborationMatchmaker || '') === String(user.id) ||
+    String(profile.collaborationMatchmaker || '') === String(user.id)
+  );
+}
+
+// Personal fields describe the candidate: name, photos, background, and the
+// assignment itself. Only the candidate's own matchmaker, an admin, or the
+// account that owns the profile may change them. A collaborating matchmaker may
+// still manage meetings and partner links (see canManageMatchPair), but not
+// these fields.
+const LIFECYCLE_AND_PAIR_FIELDS = new Set([
+  'meetingStatus',
+  'meetingDate',
+  'meetingTime',
+  'meetingLocation',
+  'partnerName',
+  'partnerProfileId',
+  'partnerOutsideApp',
+  'collaborationMatchmaker',
+  'relationshipStatus',
+  'archivedReason',
+  'status',
+]);
+
+function canEditPersonalFields(user, profile) {
+  if (!user || !profile) {
+    return false;
+  }
+
+  return (
+    user.role === 'admin' ||
+    (user.role === 'matchmaker' &&
+      String(profile.assignedMatchmaker || '') === String(user.id)) ||
     isOwnedBy(user, profile)
   );
+}
+
+// Returns the personal fields an update would change. Compared by value, because
+// the wizard re-sends every field on each save, unchanged ones included.
+function personalFieldChanges(profile, updates) {
+  return Object.keys(updates).filter(
+    key =>
+      !LIFECYCLE_AND_PAIR_FIELDS.has(key) &&
+      JSON.stringify(updates[key] ?? null) !==
+        JSON.stringify(profile[key] ?? null),
+  );
+}
+
+function assertCanEditPersonalFields(user, profile, updates) {
+  if (canEditPersonalFields(user, profile)) {
+    return;
+  }
+
+  if (personalFieldChanges(profile, updates).length) {
+    throw createAccessError(
+      'Only the assigned matchmaker can change this candidate\'s personal details',
+      'personal_edit_forbidden',
+      403,
+    );
+  }
 }
 
 function assertProfileAccess(user, profile) {
@@ -107,6 +196,19 @@ function assertCanLinkPartner(user, profile, partner) {
     throw error;
   }
 
+  // A partner belongs to one profile at a time. A conflicting link is refused,
+  // so no profile is left pointing at a partner that names someone else.
+  if (
+    partner.partnerProfileId &&
+    String(partner.partnerProfileId) !== String(profile.id || '')
+  ) {
+    throw createAccessError(
+      'The partner profile is already linked to another profile',
+      'partner_already_linked',
+      409,
+    );
+  }
+
   if (!canManageMatchPair(user, profile, partner)) {
     const error = new Error('Partner profile is not accessible to this account');
     error.status = 403;
@@ -126,6 +228,7 @@ function createAccessError(message, code, status) {
 
 module.exports = {
   createAccessError,
+  resolveActiveMatchmaker,
   logDev,
   normalizeName,
   getProfileName,
@@ -134,5 +237,7 @@ module.exports = {
   assertProfileAccess,
   assertCanLinkPartner,
   canManageMatchPair,
+  canEditPersonalFields,
+  assertCanEditPersonalFields,
   isOwnedBy,
 };

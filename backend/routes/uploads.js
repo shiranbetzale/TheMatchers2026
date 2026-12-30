@@ -5,7 +5,18 @@ const multer = require('multer');
 const {requireAuth} = require('../middleware/auth');
 const {getStorageBucket} = require('../config/firebase');
 const Profile = require('../models/Profile');
-const {canAccessProfile} = require('./profiles/helpers');
+const {canEditPersonalFields} = require('./profiles/helpers');
+const {redactForLog, pseudonymizeUserId} = require('../services/logRedaction');
+const {publicServerError} = require('../middleware/errorHandler');
+const {rateLimit, HOUR} = require('../services/rateLimit');
+const {uploadFolder, signImageRefs, REF_PREFIX} = require('../services/profileImages');
+
+// Uploads per account. Each request carries up to two images, so these also
+// bound the number of images one account can add.
+const uploadLimits = [
+  rateLimit({name: 'upload-hour', limit: 60, windowMs: HOUR, keys: req => (req.user ? `upload-hour:${req.user.id}` : null)}),
+  rateLimit({name: 'upload-day', limit: 300, windowMs: 24 * HOUR, keys: req => (req.user ? `upload-day:${req.user.id}` : null)}),
+];
 
 const router = express.Router();
 
@@ -130,7 +141,8 @@ async function authorizeProfileUpload(req, res, next) {
       });
     }
 
-    if (!canAccessProfile(req.user, profile)) {
+    // Photos are personal details: the same rule as a profile edit.
+    if (!canEditPersonalFields(req.user, profile)) {
       return res.status(403).json({
         error: 'profile_forbidden',
         message: 'You do not have permission to add photos to this profile',
@@ -146,6 +158,7 @@ async function authorizeProfileUpload(req, res, next) {
 router.post(
   '/profile-images',
   requireAuth(['admin', 'matchmaker', 'user']),
+  ...uploadLimits,
   authorizeProfileUpload,
   (req, res, next) => upload.array('images', MAX_FILES)(req, res, error =>
     handleMulterError(error, req, res, next),
@@ -174,57 +187,56 @@ router.post(
       console.log('[uploads] uploading profile images', {
         bucket: bucket.name,
         fileCount: files.length,
-        userId: req.user.id,
+        userRef: pseudonymizeUserId(req.user.id),
       });
-      const urls = await Promise.all(
-        files.map(async (file, index) => {
-          const imageType = types[index];
-          const token = crypto.randomUUID();
-          const path = [
-            'profile-images',
-            String(req.user.id),
-            `${Date.now()}-${crypto.randomUUID()}.${imageType.extension}`,
-          ].join('/');
-          const storageFile = bucket.file(path);
-
-          await storageFile.save(file.buffer, {
-            contentType: imageType.mime,
-            metadata: {
-              metadata: {
-                firebaseStorageDownloadTokens: token,
-              },
-            },
-          });
-
-          return `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(
-            path,
-          )}?alt=media&token=${token}`;
-        }),
+      // Objects are private: no download token is created. The path has an
+      // opaque owner folder and a random name; it contains no phone number.
+      const paths = files.map((_file, index) =>
+        `${uploadFolder(req.user.id)}${Date.now()}-${crypto.randomUUID()}.${types[index].extension}`,
       );
 
-      return res.status(201).json({urls});
+      await Promise.all(
+        files.map((file, index) =>
+          bucket.file(paths[index]).save(file.buffer, {
+            contentType: types[index].mime,
+            resumable: false,
+            metadata: {cacheControl: 'private, max-age=0, no-store'},
+          }),
+        ),
+      );
+
+      // The app keeps the references the server returns. Each one is signed
+      // for a short time, like the links shown in profile responses.
+      const urls = await signImageRefs(paths.map(path => `${REF_PREFIX}${path}`));
+
+      return res.status(201).json({urls, refs: paths.map(path => `${REF_PREFIX}${path}`)});
     } catch (error) {
       const isCredentialError = isStorageCredentialError(error);
 
-      console.error('[uploads] profile image upload failed', {
-        message: error?.message,
-        code: error?.code,
-        status: error?.response?.status,
-        storageConfigured: !isCredentialError,
-      });
+      console.error(
+        '[uploads] profile image upload failed',
+        redactForLog({
+          name: error?.name,
+          code: error?.code,
+          status: error?.response?.status,
+          message: error?.message,
+          storageConfigured: !isCredentialError,
+        }),
+      );
 
       if (isCredentialError) {
         return res.status(503).json({
           error: 'storage_not_configured',
-          message:
-            'Image upload storage is not configured. Check FIREBASE_SERVICE_ACCOUNT_JSON and FIREBASE_STORAGE_BUCKET.',
+          message: 'Image storage is temporarily unavailable. Please try again later.',
         });
       }
 
-      return res.status(500).json({
-        error: 'upload_failed',
-        message: 'The images could not be saved. Please try again.',
-      });
+      return next(
+        publicServerError(
+          'upload_failed',
+          'The images could not be saved. Please try again.',
+        ),
+      );
     }
   },
 );

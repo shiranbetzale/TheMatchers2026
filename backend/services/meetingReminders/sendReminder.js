@@ -1,5 +1,6 @@
 const {getUserTokens, notifyMeetingReminder} = require('../pushNotifications');
 const {getReminderUserIds} = require('./reminderRecipients');
+const {pseudonymizeUserId} = require('../logRedaction');
 
 async function sendReminder(
   profile,
@@ -17,12 +18,17 @@ async function sendReminder(
     console.warn('Meeting reminder skipped: no tokens', {
       profileId: profile.id,
       reminderType,
-      userIds,
+      userIds: userIds.map(pseudonymizeUserId),
     });
     return;
   }
 
-  const response = await notifyMeetingReminder(profile, reminderType, tokens);
+  const response = await notifyMeetingReminder(
+    profile,
+    reminderType,
+    tokens,
+    meetingProfiles[1],
+  );
 
   if (response.successCount > 0) {
     const sentAt = new Date();

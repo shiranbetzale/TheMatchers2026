@@ -95,6 +95,67 @@ function createCrudStatics(options) {
       return saves;
     },
 
+    // Conditional, field-level write for a request that loaded its documents.
+    // Inside one transaction every document is read and its updatedAt compared
+    // with the version the request loaded. Only when all of them match are the
+    // changes written. A mismatch is refused (409 profile_changed) and nothing
+    // is written. Only the listed fields are written, never the whole document.
+    // `stages` are extra writes that must commit with these documents. Each one
+    // is `async transaction => apply`: it reads inside the transaction, and
+    // apply() writes after every read is done.
+    async _writeVersionedDocuments({patches = [], removes = [], stages = []} = {}) {
+      const now = new Date();
+      const db = getFirestore();
+
+      const conflict = () =>
+        Object.assign(
+          new Error('The record was changed by someone else. Reload and try again.'),
+          {
+            status: 409,
+            code: 'profile_changed',
+            publicCode: 'profile_changed',
+            publicMessage: 'The record was changed by someone else. Reload and try again.',
+          },
+        );
+
+      await db.runTransaction(async transaction => {
+        const targets = [
+          ...patches.map(patch => ({...patch, kind: 'patch'})),
+          ...removes.map(remove => ({...remove, kind: 'remove'})),
+        ];
+        const snapshots = [];
+
+        for (const target of targets) {
+          const ref = this.collection.doc(String(target.id));
+          const snapshot = await transaction.get(ref);
+
+          if (!snapshot.exists) {
+            throw conflict();
+          }
+
+          if (toMillis(snapshot.data()?.updatedAt) !== toMillis(target.expectedUpdatedAt)) {
+            throw conflict();
+          }
+
+          snapshots.push({ref, target});
+        }
+
+        const applyStages = [];
+        for (const stage of stages) {
+          applyStages.push(await stage(transaction));
+        }
+
+        snapshots.forEach(({ref, target}) => {
+          if (target.kind === 'patch') {
+            transaction.update(ref, {...sanitizeData(target.changes), updatedAt: now});
+          } else {
+            transaction.delete(ref);
+          }
+        });
+        applyStages.forEach(apply => apply());
+      });
+    },
+
     async create(data) {
       const document = new this(data);
       return document.save();

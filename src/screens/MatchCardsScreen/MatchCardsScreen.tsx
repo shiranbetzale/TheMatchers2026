@@ -36,6 +36,9 @@ const MatchCardsScreen = () => {
   const [userRole, setUserRole] = useState<UserRole | null>(null);
   const [currentUserId, setCurrentUserId] = useState('');
   const [isMeetingModalOpen, setIsMeetingModalOpen] = useState(false);
+  // Whether the card already had a meeting when the form was opened. Saving
+  // such a meeting is an explicit reschedule.
+  const [isEditingMeeting, setIsEditingMeeting] = useState(false);
   const canManageMeetings = userRole === 'matchmaker' || userRole === 'admin';
 
   useEffect(() => {
@@ -91,6 +94,7 @@ const MatchCardsScreen = () => {
       return;
     }
 
+    setIsEditingMeeting(currentCard.meetingStatus === 'busy');
     setIsMeetingModalOpen(true);
   }, [
     canManageMeetings,
@@ -184,7 +188,10 @@ const MatchCardsScreen = () => {
         {...currentCard}
         isShowCardActions={true}
         isShowMeetingButton={canManageMeetings}
-        onMeetingPress={() => setIsMeetingModalOpen(true)}
+        onMeetingPress={() => {
+          setIsEditingMeeting(currentCard.meetingStatus === 'busy');
+          setIsMeetingModalOpen(true);
+        }}
         isShowInfoButtons={false}
         currentUserRole={userRole || undefined}
         currentUserId={currentUserId}
@@ -292,6 +299,7 @@ const MatchCardsScreen = () => {
         allProfiles={allProfiles}
         buildPartnerOptions={buildPartnerOptions}
         meetingTrackingPartnerId={meetingTrackingPartnerId}
+        isEditingMeeting={isEditingMeeting}
       />
     </HomeScreen>
   );

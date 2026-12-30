@@ -43,6 +43,7 @@ describe('processMeetingReminders', () => {
       expect.objectContaining({id: profile.id}),
       'hour',
       ['fake-token'],
+      undefined,
     );
     const updated = await Profile.findById(profile.id);
     expect(updated.meetingReminderHourFor).toBeTruthy();
@@ -64,6 +65,7 @@ describe('processMeetingReminders', () => {
       expect.objectContaining({id: profile.id}),
       'hour',
       ['fake-token'],
+      undefined,
     );
   });
 
@@ -136,6 +138,10 @@ describe('processMeetingReminders', () => {
     await processMeetingReminders();
 
     expect(notifyMeetingReminder).toHaveBeenCalledTimes(1);
+    expect(notifyMeetingReminder).toHaveBeenCalledWith(
+      expect.objectContaining({id: male.id}), 'hour', ['fake-token'],
+      expect.objectContaining({id: female.id}),
+    );
     const updatedMale = await Profile.findById(male.id);
     const updatedFemale = await Profile.findById(female.id);
     expect(updatedMale.meetingReminderHourFor).toBe(updatedFemale.meetingReminderHourFor);

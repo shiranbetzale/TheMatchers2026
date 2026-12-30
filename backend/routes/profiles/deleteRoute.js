@@ -1,5 +1,7 @@
 const Profile = require('../../models/Profile');
 const {requireAuth} = require('../../middleware/auth');
+const {redactForLog} = require('../../services/logRedaction');
+const {deleteUnreferencedImages, refsOf} = require('../../services/profileImages');
 const {ProfileWriteSet} = require('./writeSet');
 
 function deleteRoute(router) {
@@ -37,8 +39,18 @@ function deleteRoute(router) {
           linked.meetingLocation = '';
         });
 
+        const deletedRefs = refsOf(profile);
+
         writes.remove(profile);
         await writes.commit();
+
+        // The photos of a deleted profile are removed once the deletion is saved,
+        // unless another stored profile still uses them.
+        if (deletedRefs.length) {
+          await deleteUnreferencedImages(deletedRefs).catch(error => {
+            console.warn('Failed to remove images of a deleted profile', redactForLog(error));
+          });
+        }
 
         res.json({message: 'Profile deleted', id: req.params.id});
       } catch (error) {

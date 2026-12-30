@@ -310,7 +310,7 @@ describe('partner synchronization is atomic', () => {
     const partner = await storeProfile({assignedMatchmaker: matchmaker.user.id, fullName: 'שותפה'});
 
     const saveSpy = jest
-      .spyOn(Profile, '_writeDocuments')
+      .spyOn(Profile, '_writeVersionedDocuments')
       .mockRejectedValueOnce(new Error('partner write failed'));
 
     const response = await editAs(matchmaker.token, mine.id, {

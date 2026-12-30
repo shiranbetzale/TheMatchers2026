@@ -12,6 +12,7 @@ jest.mock('../services/pushNotifications', () => ({
 const request = require('supertest');
 const User = require('../models/User');
 const Profile = require('../models/Profile');
+const {uploadFolder} = require('../services/profileImages');
 const profilesRouter = require('./profiles');
 
 const app = createTestApp('/api/profiles', profilesRouter);
@@ -77,7 +78,11 @@ describe('image references on profile creation', () => {
     const response = await createProfile(holder.token, child('עם תמונה', {images: [own]}));
 
     expect(response.status).toBe(201);
-    expect(response.body.profile.images).toEqual([own]);
+    // The response carries short-lived read links; storage keeps the reference.
+    expect(response.body.profile.images).toEqual([expect.stringContaining('https://signed.example/')]);
+    expect((await Profile.findById(response.body.profile._id)).images).toEqual([
+      `profile-image:profile-images/${holder.user.id}/mine.jpg`,
+    ]);
   });
 
   test('an account holder cannot attach a photo stored in another account folder', async () => {
@@ -129,16 +134,17 @@ describe('image references on profile creation', () => {
     expect(fakeStorageDelete).toHaveBeenCalledTimes(1);
   });
 
-  test('matchmakers keep their existing creation behavior', async () => {
+  test('matchmakers may attach photos they uploaded, but not another folder', async () => {
     const matchmaker = await account('matchmaker');
+    const own = storageUrl(`${uploadFolder(matchmaker.user.id)}mine.jpg`);
     const foreign = storageUrl('profile-images/someone-else/photo.jpg');
 
-    const response = await createProfile(
-      matchmaker.token,
-      child('מועמדת', {images: [foreign]}),
-    );
+    const allowed = await createProfile(matchmaker.token, child('מועמדת', {images: [own]}));
+    expect(allowed.status).toBe(201);
 
-    expect(response.status).toBe(201);
+    const refused = await createProfile(matchmaker.token, child('זרה', {images: [foreign]}));
+    expect(refused.status).toBe(403);
+    expect(refused.body.error).toBe('image_not_owned');
   });
 });
 
@@ -156,7 +162,10 @@ describe('image references on profile update', () => {
       .send({images: [existing, added]});
 
     expect(response.status).toBe(200);
-    expect(response.body.profile.images).toEqual([existing, added]);
+    expect((await Profile.findById(id)).images).toEqual([
+      `profile-image:profile-images/${holder.user.id}/first.jpg`,
+      `profile-image:profile-images/${holder.user.id}/second.jpg`,
+    ]);
   });
 
   test('an account holder cannot add a photo from another account to its profile', async () => {
@@ -190,20 +199,30 @@ describe('image references on profile update', () => {
     // The photo is in the account holder's own folder, so it is allowed; the
     // first child keeps it too. Only foreign folders are rejected.
     expect(response.status).toBe(200);
-    expect((await Profile.findById(first.body.profile._id)).images).toEqual([photo]);
+    expect((await Profile.findById(first.body.profile._id)).images).toEqual([
+      `profile-image:profile-images/${holder.user.id}/first.jpg`,
+    ]);
   });
 
-  test('matchmakers may still set images from any folder on profiles they manage', async () => {
+  test('matchmakers may set only their own uploads on profiles they manage', async () => {
     const matchmaker = await account('matchmaker');
     const created = await createProfile(matchmaker.token, child('שדכנית'));
     const id = created.body.profile._id;
 
-    const response = await request(app)
+    const foreign = await request(app)
       .put(`/api/profiles/${id}`)
       .set(auth(matchmaker.token))
       .send({images: [storageUrl('profile-images/someone-else/photo.jpg')]});
 
-    expect(response.status).toBe(200);
+    expect(foreign.status).toBe(403);
+    expect(foreign.body.error).toBe('image_not_owned');
+
+    const own = await request(app)
+      .put(`/api/profiles/${id}`)
+      .set(auth(matchmaker.token))
+      .send({images: [storageUrl(`${uploadFolder(matchmaker.user.id)}mine.jpg`)]});
+
+    expect(own.status).toBe(200);
   });
 });
 
@@ -306,18 +325,39 @@ describe('partner links stay within one owner', () => {
     expect(stored.archivedReason).toBeFalsy();
   });
 
-  test('an account holder can link a same-named partner that it owns', async () => {
+  test('a partner is never found by name: a same-named profile is not linked', async () => {
     const holder = await account('user');
-    const ownPartner = await createProfile(holder.token, child('נועם'));
+    const sameName = await createProfile(holder.token, child('נועם'));
     const mine = await createProfile(holder.token, child('רון'));
 
-    await request(app)
+    const response = await request(app)
       .put(`/api/profiles/${mine.body.profile._id}`)
       .set(auth(holder.token))
       .send({relationshipStatus: 'engaged', partnerName: 'נועם'});
 
+    expect(response.status).toBe(409);
+    expect(response.body.error).toBe('partner_sync_required');
+    expect((await Profile.findById(sameName.body.profile._id)).status).toBe('active');
+  });
+
+  test('an account holder links an owned partner by profile id, and it is archived', async () => {
+    const holder = await account('user');
+    const ownPartner = await createProfile(holder.token, child('נועם'));
+    const mine = await createProfile(holder.token, child('רון'));
+
+    const response = await request(app)
+      .put(`/api/profiles/${mine.body.profile._id}`)
+      .set(auth(holder.token))
+      .send({
+        relationshipStatus: 'engaged',
+        partnerName: 'נועם',
+        partnerProfileId: ownPartner.body.profile._id,
+      });
+
+    expect(response.status).toBe(200);
     const stored = await Profile.findById(ownPartner.body.profile._id);
     expect(stored.status).toBe('archived');
     expect(stored.archivedReason).toBe('engaged');
+    expect(stored.partnerProfileId).toBe(mine.body.profile._id);
   });
 });

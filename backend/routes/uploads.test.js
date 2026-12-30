@@ -39,6 +39,13 @@ const postImages = (token, files, query = '') => {
 const savedPaths = () =>
   fakeBucketFile.mock.calls.map(([path]) => path);
 
+// Storage paths use an opaque owner folder, and never contain the account id
+// (a candidate id is a phone number).
+const expectOpaquePath = (path, accountId) => {
+  expect(path).toMatch(/^profile-images\/o\/[0-9a-f]{32}\//);
+  expect(path).not.toContain(String(accountId));
+};
+
 let profileCounter = 0;
 const createProfile = (overrides = {}) => {
   profileCounter += 1;
@@ -82,7 +89,7 @@ describe('POST /api/uploads/profile-images authorized candidate uploads', () => 
     const response = await postImages(token, [{buffer: JPEG, name: 'photo.jpg'}]);
 
     expect(response.status).toBe(201);
-    expect(savedPaths()[0]).toMatch(new RegExp(`^profile-images/${user.id}/`));
+    expectOpaquePath(savedPaths()[0], user.id);
   });
 
   test('lets a parent upload photos for a profile it owns', async () => {
@@ -97,7 +104,7 @@ describe('POST /api/uploads/profile-images authorized candidate uploads', () => 
 
     expect(response.status).toBe(201);
     expect(response.body.urls).toHaveLength(1);
-    expect(savedPaths()[0]).toMatch(new RegExp(`^profile-images/${user.id}/`));
+    expectOpaquePath(savedPaths()[0], user.id);
   });
 
   test('lets an assigned matchmaker upload photos for its profile', async () => {
@@ -277,8 +284,14 @@ describe('POST /api/uploads/profile-images storage results', () => {
 
     expect(response.status).toBe(201);
     expect(response.body.urls).toHaveLength(1);
-    expect(response.body.urls[0]).toContain('firebasestorage.googleapis.com');
-    expect(fakeBucketFile).toHaveBeenCalledTimes(1);
+    // Private objects: the response carries a short-lived signed read link, and
+    // no permanent download token.
+    expect(response.body.urls[0]).toContain('https://signed.example/');
+    expect(response.body.urls[0]).not.toContain('alt=media');
+    expect(response.body.urls[0]).not.toContain('firebasestorage.googleapis.com');
+    // One object is saved, and the same object is opened again to sign its read link.
+    expect(fakeBucketFile).toHaveBeenCalledTimes(2);
+    expect(savedPaths()[0]).toBe(savedPaths()[1]);
   });
 
   test('returns 503 when storage credentials are not configured', async () => {
