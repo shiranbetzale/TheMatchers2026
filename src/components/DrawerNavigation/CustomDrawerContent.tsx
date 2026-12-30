@@ -1,4 +1,4 @@
-import React, {useCallback, useState} from 'react';
+import React, {useCallback, useEffect, useState} from 'react';
 import {DrawerContentComponentProps, DrawerContentScrollView} from '@react-navigation/drawer';
 import {CommonActions, useFocusEffect} from '@react-navigation/native';
 import {Text, View} from 'react-native';
@@ -9,14 +9,18 @@ import LogoutIcon from '../../assets/images/logout.svg';
 import {clearSession, getSessionUser} from '../../services/session';
 import {useLanguage} from '../../utils/LanguageProvider';
 import {styles} from './DrawerNavigation.style';
-import {getDrawerIcon} from './DrawerNavigation.helpers';
+import {countUnhandledContactRequests, getDrawerIcon} from './DrawerNavigation.helpers';
+import api from '../../services/api';
 import LegalLinks from '../LegalLinks/LegalLinks';
+
+const CONTACT_REQUESTS_POLL_MS = 5 * 60 * 1000;
 
 const CustomDrawerContent = (props: DrawerContentComponentProps) => {
   const {descriptors, navigation, state} = props;
   const {isRTL} = useLanguage();
 
   const [profileName, setProfileName] = useState('');
+  const [unhandledRequests, setUnhandledRequests] = useState(0);
 
   const visibleRoutes = state.routes.filter(route => {
     const descriptor = descriptors[route.key];
@@ -28,6 +32,45 @@ const CustomDrawerContent = (props: DrawerContentComponentProps) => {
   });
 
   const drawerRoutes = visibleRoutes.length > 0 ? visibleRoutes : state.routes;
+
+  const canSeeContactRequests = visibleRoutes.some(
+    route => route.name === 'ContactRequestsScreen',
+  );
+
+  // Admins only: refresh the count while the drawer is open.
+  useEffect(() => {
+    if (!canSeeContactRequests) {
+      setUnhandledRequests(0);
+      return;
+    }
+
+    let active = true;
+
+    const loadCount = async () => {
+      try {
+        const response = await api.get<{requests?: {status?: string}[]}>(
+          '/api/contact/requests',
+          {skipLoader: true},
+        );
+
+        if (active) {
+          setUnhandledRequests(
+            countUnhandledContactRequests(response.data?.requests),
+          );
+        }
+      } catch {
+        // Keep the last known count; the inbox screen reports load errors.
+      }
+    };
+
+    loadCount();
+    const timer = setInterval(loadCount, CONTACT_REQUESTS_POLL_MS);
+
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [canSeeContactRequests]);
 
   const logout = async () => {
     await clearSession();
@@ -129,6 +172,16 @@ const CustomDrawerContent = (props: DrawerContentComponentProps) => {
                   isRTL ? styles.drawerTextRight : styles.drawerTextLeft,
                 ]}
               />
+
+              {route.name === 'ContactRequestsScreen' && unhandledRequests > 0 ? (
+                <View
+                  accessibilityLabel={`${unhandledRequests} unhandled contact requests`}
+                  style={styles.unhandledBadge}>
+                  <Text style={styles.unhandledBadgeText}>
+                    {unhandledRequests > 99 ? '99+' : unhandledRequests}
+                  </Text>
+                </View>
+              ) : null}
             </CustomButton>
           );
         })}

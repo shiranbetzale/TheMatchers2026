@@ -120,6 +120,20 @@ export const styles = StyleSheet.create({
         backgroundColor: Colors.softBlue,
         borderColor: Colors.borderSoft,
     },
+    unhandledBadge: {
+        minWidth: 22,
+        height: 22,
+        paddingHorizontal: 6,
+        borderRadius: 11,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: Colors.success,
+    },
+    unhandledBadgeText: {
+        ...FontsStyle.textDecoration,
+        color: Colors.white,
+        fontSize: 12,
+    },
     drawerItemIcon: {
         width: GeneralStyle.size.icon,
         height: GeneralStyle.size.icon,

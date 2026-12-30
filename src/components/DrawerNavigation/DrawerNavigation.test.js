@@ -16,6 +16,15 @@ jest.mock('react-native', () => ({
   },
 }));
 
+// The drawer polls contact requests through the API client. This test does not
+// check that behaviour, so the client is stubbed with an empty inbox.
+jest.mock('../../services/api', () => ({
+  __esModule: true,
+  default: {
+    get: jest.fn(() => Promise.resolve({data: {requests: []}})),
+  },
+}));
+
 // The header button pulls in the API client, which needs the full react-native
 // module. This test stubs react-native, and it does not test the header.
 jest.mock('../CalendarHeaderButton/CalendarHeaderButton', () => () => null);
