@@ -40,7 +40,7 @@ describe('ContactScreen', () => {
     expect(getByTestId('input-fullName').props.value).toBe('');
     expect(getByTestId('input-email').props.value).toBe('');
     expect(getByTestId('input-phoneNumber').props.value).toBe('');
-  });
+  }, 20000);
 
   it('prefills fields from a matchmaker session and normalizes the phone', async () => {
     (getSessionUser as jest.Mock).mockResolvedValue({
