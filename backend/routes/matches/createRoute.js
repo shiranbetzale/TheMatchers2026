@@ -1,4 +1,5 @@
 const Match = require('../../models/Match');
+const {createPairMatch} = require('../../services/meetingPairs');
 const {requireAuth} = require('../../middleware/auth');
 const {loadProfiles, ensureAccess} = require('./helpers');
 
@@ -25,12 +26,14 @@ function createRoute(router) {
         throw error;
       }
 
-      const match = await Match.create({
-        candidate: candidate.id,
-        matchWith: matchWith.id,
+      // One record per pair: refused with 409 when the pair already has one.
+      const matchId = await createPairMatch({
+        candidateId: candidate.id,
+        matchWithId: matchWith.id,
         owner: req.user.id,
         notes,
       });
+      const match = await Match.findById(matchId);
 
       res.status(201).json({ match });
     } catch (error) {

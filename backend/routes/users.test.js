@@ -194,3 +194,69 @@ describe('DELETE /api/users/delete/:id', () => {
     await expect(User.findById(target.id)).resolves.toBeNull();
   });
 });
+
+describe('account deletion, deactivation and password change remove push registrations', () => {
+  const DeviceToken = require('../models/DeviceToken');
+
+  async function targetWithDevice(token) {
+    const target = await User.create({
+      fullName: 'מכשיר',
+      phone: '0500000050',
+      email: 'device-owner@example.com',
+      role: 'matchmaker',
+      isActive: true,
+    });
+    await DeviceToken.create({user: target.id, token, lastSeenAt: new Date()});
+    return target;
+  }
+
+  test('deleting an account removes its device registrations', async () => {
+    const {token} = await createAuthedUser(User, {role: 'admin'});
+    const target = await targetWithDevice('token-deleted-account');
+
+    const response = await request(app)
+      .delete(`/api/users/delete/${target.id}`)
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(response.status).toBe(200);
+    expect(await DeviceToken.find({user: target.id})).toHaveLength(0);
+  });
+
+  test('deactivating an account removes its device registrations', async () => {
+    const {token} = await createAuthedUser(User, {role: 'admin'});
+    const target = await targetWithDevice('token-deactivated-account');
+
+    const response = await request(app)
+      .put(`/api/users/update/${target.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({isActive: false});
+
+    expect(response.status).toBe(200);
+    expect(await DeviceToken.find({user: target.id})).toHaveLength(0);
+  });
+
+  test('an admin password reset removes device registrations', async () => {
+    const {token} = await createAuthedUser(User, {role: 'admin'});
+    const target = await targetWithDevice('token-password-reset');
+
+    const response = await request(app)
+      .put(`/api/users/update/${target.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({password: 'new-password-123'});
+
+    expect(response.status).toBe(200);
+    expect(await DeviceToken.find({user: target.id})).toHaveLength(0);
+  });
+
+  test('a profile-only edit keeps the device registration', async () => {
+    const {token} = await createAuthedUser(User, {role: 'admin'});
+    const target = await targetWithDevice('token-profile-edit');
+
+    await request(app)
+      .put(`/api/users/update/${target.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({fullName: 'שם חדש'});
+
+    expect(await DeviceToken.find({user: target.id})).toHaveLength(1);
+  });
+});

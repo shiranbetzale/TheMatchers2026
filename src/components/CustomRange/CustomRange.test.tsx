@@ -48,7 +48,6 @@ describe('CustomRange', () => {
         onChange={onChange}
       />,
     );
-    const MultiSlider = require('@ptomasroos/react-native-multi-slider').default;
     const slider = getByType('MultiSlider');
     await fireEvent(slider, 'onValuesChangeFinish', [3, 7]);
     expect(onChange).toHaveBeenCalledWith([3, 7]);

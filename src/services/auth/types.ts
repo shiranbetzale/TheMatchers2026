@@ -10,6 +10,8 @@ export type LoginResponse = {
   };
   // Epoch milliseconds, from the same moment the backend signed the token.
   expiresAt?: number;
+  // Revocation-only credential for an offline sign-out. Absent from older servers.
+  revocationCredential?: string | null;
 };
 
 export type CandidateVerifyResponse = {
@@ -21,6 +23,7 @@ export type CandidateVerifyResponse = {
   };
   token: string;
   expiresAt?: number;
+  revocationCredential?: string | null;
   nextScreen: 'ChildrenScreen';
 };
 

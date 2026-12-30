@@ -16,7 +16,6 @@ import {RootStackParamList} from '../MainStackNavigation/MainStackNavigation.typ
 import ErrorBanner from '../ErrorBanner/ErrorBanner';
 import {useLanguage} from '../../utils/LanguageProvider';
 import {useMessage} from '../../utils/MessageProvider';
-import api from '../../services/api';
 import {startLoading, stopLoading} from '../../services/api.loader';
 import {
   clearSession,
@@ -83,7 +82,6 @@ const WizardContent = ({isMultipleRegistration}: WizardContentProps) => {
   }, []);
 
   const {
-    routeParams,
     isEditMode,
     shouldRestoreToAvailable,
     editProfileId,
@@ -216,6 +214,7 @@ const WizardContent = ({isMultipleRegistration}: WizardContentProps) => {
         headerAction={exitAction}
         isRestoring={shouldRestoreToAvailable}
         isEditMode={isEditMode}
+        canCheckDuplicates={sessionRole === 'admin' || sessionRole === 'matchmaker'}
       />
     ) : null;
   };

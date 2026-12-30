@@ -1,5 +1,5 @@
 import React, {useEffect, useRef} from 'react';
-import {SafeAreaView, Animated} from 'react-native';
+import {AppState, SafeAreaView, Animated} from 'react-native';
 import 'react-native-gesture-handler';
 import {NavigationContainer} from '@react-navigation/native';
 import DrawerNavigation from './src/components/DrawerNavigation/DrawerNavigation';
@@ -14,6 +14,7 @@ import {
   setupBackgroundPushNotifications,
 } from './src/services/pushNotifications';
 import {navigationRef} from './navigationRef';
+import {flushPendingRevocations} from './src/services/revocationQueue';
 import {useAppInitialRoute} from './useAppInitialRoute';
 import {useAppNotifications} from './useAppNotifications';
 import {styles} from './App.style';
@@ -29,6 +30,13 @@ const AppContent = () => {
   const {isRTL} = useLanguage();
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const globalLoaderEnabledRef = useRef(false);
+  const loaderTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (loaderTimerRef.current) {
+      clearTimeout(loaderTimerRef.current);
+    }
+  }, []);
 
   const {initialRoute, sessionVersion} = useAppInitialRoute();
   const {flushPendingNotificationRoute, handleStateChange} =
@@ -36,8 +44,18 @@ const AppContent = () => {
 
 
   useEffect(() => {
-    // Retries a sign-out push unregistration that could not finish offline.
+    // Finishes sign-outs kept from an earlier version, then retries sign-outs
+    // that could not reach the server. Retries also run when the app returns
+    // to the foreground.
     flushPendingUnregistration();
+    void flushPendingRevocations();
+
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') {
+        void flushPendingRevocations();
+      }
+    });
+    return () => subscription.remove();
   }, []);
 
   useEffect(() => {
@@ -53,7 +71,7 @@ const AppContent = () => {
         }
 
         globalLoaderEnabledRef.current = true;
-        setTimeout(enableGlobalApiLoader, 2500);
+        loaderTimerRef.current = setTimeout(enableGlobalApiLoader, 2500);
       });
     }
   }, [fadeAnim, initialRoute]);

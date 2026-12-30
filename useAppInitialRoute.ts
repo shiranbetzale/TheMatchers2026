@@ -76,24 +76,33 @@ export const useAppInitialRoute = () => {
       });
   }, []);
 
-  useEffect(
-    () =>
-      subscribeSessionChanges(() => {
-        setupMonitoringUser();
-        resolveInitialRoute()
-          .then(nextRoute => {
-            setInitialRoute(nextRoute);
-            setSessionVersion(version => version + 1);
-          })
-          .catch(error => {
-            console.warn('Failed to refresh navigation session state', error);
-            recordAppError(error, 'Failed to refresh navigation session state');
-            setInitialRoute('Login');
-            setSessionVersion(version => version + 1);
-          });
-      }),
-    [resolveInitialRoute, setupMonitoringUser],
-  );
+  useEffect(() => {
+    // Session changes can arrive faster than their route lookups finish. Only
+    // the newest lookup may set the route, so an older one cannot overwrite it.
+    let latestTicket = 0;
+
+    return subscribeSessionChanges(() => {
+      const ticket = ++latestTicket;
+      setupMonitoringUser();
+      resolveInitialRoute()
+        .then(nextRoute => {
+          if (ticket !== latestTicket) {
+            return;
+          }
+          setInitialRoute(nextRoute);
+          setSessionVersion(version => version + 1);
+        })
+        .catch(error => {
+          if (ticket !== latestTicket) {
+            return;
+          }
+          console.warn('Failed to refresh navigation session state', error);
+          recordAppError(error, 'Failed to refresh navigation session state');
+          setInitialRoute('Login');
+          setSessionVersion(version => version + 1);
+        });
+    });
+  }, [resolveInitialRoute, setupMonitoringUser]);
 
   return {initialRoute, sessionVersion};
 };

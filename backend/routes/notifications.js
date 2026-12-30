@@ -1,3 +1,4 @@
+const {rateLimit} = require('../services/rateLimit');
 const crypto = require('crypto');
 const express = require('express');
 const {getFirestore} = require('../config/firebase');
@@ -151,6 +152,9 @@ router.post('/device-token', requireAuth(), async (req, res, next) => {
         installId: installId || storedInstallId,
         platform,
         sessionId: req.authSessionId,
+        // When the session that registered this device ends. After that the
+        // device receives no push for the account.
+        sessionExpiresAt: req.session?.exp ? req.session.exp * 1000 : null,
         lastSeenAt: now,
         createdAt: holder?.createdAt || now,
         updatedAt: now,
@@ -219,7 +223,15 @@ router.delete('/device-token', requireAuth(), async (req, res, next) => {
   }
 });
 
-router.post('/test', requireAuth(), async (req, res, next) => {
+// A test push sends to every device of the caller. Limited per account.
+const testPushLimit = rateLimit({
+  name: 'notification-test',
+  limit: 5,
+  windowMs: 60 * 60 * 1000,
+  keys: req => (req.user ? `notification-test:${req.user.id}` : null),
+});
+
+router.post('/test', requireAuth(), testPushLimit, async (req, res, next) => {
   try {
     const userTokens = (await DeviceToken.find({user: String(req.user.id)}))
       .map(item => String(item.token || '').trim())

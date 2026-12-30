@@ -57,7 +57,12 @@ async function revokeSession(payload, userId) {
   await getFirestore()
     .collection(REVOKED_COLLECTION)
     .doc(sessionKey(payload.jti))
-    .set({userId: String(userId || ''), revokedAt: new Date()});
+    .set({
+      userId: String(userId || ''),
+      revokedAt: new Date(),
+      // The session cannot be used after this moment, so the record is no longer needed.
+      expiresAt: Number(payload.exp) > 0 ? Number(payload.exp) * 1000 : 0,
+    });
 
   return true;
 }

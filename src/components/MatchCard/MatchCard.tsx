@@ -1,5 +1,4 @@
 import React, {useMemo, useState} from 'react';
-import {View} from 'react-native';
 import ImagePreviewModal from '../ImagePreviewModal/ImagePreviewModal';
 import WhiteCard from '../WhiteCard/WhiteCard';
 import {styles} from './MatchCard.style';

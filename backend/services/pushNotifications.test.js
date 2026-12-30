@@ -16,7 +16,8 @@ const Profile = require('../models/Profile');
 const {
   getMatchmakerTokens,
   getAdminTokens,
-  getAllUserTokens,
+  getUserTokens,
+  getProfileStaffTokens,
   sendPushNotification,
   notifyProfileCreated,
   notifyProfileRelationshipStatus,
@@ -65,12 +66,35 @@ describe('token collection helpers', () => {
     expect(tokens).toEqual(['token-admin-2']);
   });
 
-  test('getAllUserTokens returns every registered token', async () => {
-    const user = await createUserWithToken('user', 'token-first');
-    await DeviceToken.create({user: user.id, token: 'token-second', lastSeenAt: new Date()});
+  test('getUserTokens never returns tokens of a deleted or deactivated account', async () => {
+    const active = await createUserWithToken('user', 'token-active');
+    const inactive = await createUserWithToken('matchmaker', 'token-inactive');
+    inactive.isActive = false;
+    await inactive.save();
+    await DeviceToken.create({user: 'deleted-user-id', token: 'token-deleted', lastSeenAt: new Date()});
 
-    const tokens = await getAllUserTokens();
-    expect(tokens.sort()).toEqual(['token-first', 'token-second']);
+    const tokens = await getUserTokens([active.id, inactive.id, 'deleted-user-id']);
+    expect(tokens).toEqual(['token-active']);
+  });
+
+  test('getUserTokens keeps candidate accounts, which are not User documents', async () => {
+    await DeviceToken.create({user: 'candidate-0500000001', token: 'token-candidate', lastSeenAt: new Date()});
+
+    expect(await getUserTokens(['candidate-0500000001'])).toEqual(['token-candidate']);
+  });
+
+  test('getProfileStaffTokens returns only admins and the matchmakers assigned to the profiles', async () => {
+    const admin = await createUserWithToken('admin', 'token-admin-staff');
+    const assigned = await createUserWithToken('matchmaker', 'token-assigned');
+    await createUserWithToken('matchmaker', 'token-unrelated');
+    await createUserWithToken('user', 'token-candidate-other');
+    const profile = {id: 'p1', assignedMatchmaker: assigned.id};
+
+    const tokens = await getProfileStaffTokens([profile]);
+    expect(tokens.sort()).toEqual(['token-admin-staff', 'token-assigned'].sort());
+    expect(tokens).not.toContain('token-unrelated');
+    expect(tokens).not.toContain('token-candidate-other');
+    expect(admin.role).toBe('admin');
   });
 
   test('device tokens are unique, so the same token cannot be registered twice', async () => {
@@ -135,10 +159,11 @@ describe('notification builders', () => {
   });
 
   test('marriage uses first words only and preserves profile navigation and audience', async () => {
-    await createUserWithToken('user', 'token-relationship');
+    const assigned = await createUserWithToken('matchmaker', 'token-relationship');
+    await createUserWithToken('user', 'token-candidate-not-notified');
     const partner = await Profile.create({fullName: '  ', name: ' נועה לוי ', phone: '0500000200'});
     await notifyProfileRelationshipStatus(
-      {id: 'profile-2', fullName: '  דוד  כהן ', partnerProfileId: partner.id},
+      {id: 'profile-2', fullName: '  דוד  כהן ', partnerProfileId: partner.id, assignedMatchmaker: assigned.id},
       'married',
     );
 
@@ -153,9 +178,9 @@ describe('notification builders', () => {
   });
 
   test('engagement reads the two match profiles without changing their names', async () => {
-    await createUserWithToken('matchmaker', 'token-mm');
-    const a = await Profile.create({fullName: 'Sam Jones'});
-    const b = await Profile.create({name: 'Alex Smith'});
+    const mm = await createUserWithToken('matchmaker', 'token-mm');
+    const a = await Profile.create({fullName: 'Sam Jones', assignedMatchmaker: mm.id});
+    const b = await Profile.create({name: 'Alex Smith', assignedMatchmaker: mm.id});
     await notifyRelationshipStatus({id: 'match-1', candidate: a.id, matchWith: b.id}, 'engaged');
     const {data} = sendEachForMulticast.mock.calls[0][0];
     expect(data).toMatchObject({matchId: 'match-1', bodyEn: 'Sam and Alex got engaged!'});

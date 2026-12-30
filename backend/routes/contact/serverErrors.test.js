@@ -26,8 +26,14 @@ afterEach(() => {
 });
 
 test('a failed contact save returns the public code, a fixed message and a request id', async () => {
-  jest.spyOn(getFirestore(), 'collection').mockImplementationOnce(() => {
-    throw new Error('Firestore unavailable for 0501234567');
+  // Only the contact save fails. The rate limiter reads its own collection first.
+  const db = getFirestore();
+  const realCollection = db.collection.bind(db);
+  jest.spyOn(db, 'collection').mockImplementation(name => {
+    if (name === 'contactRequests') {
+      throw new Error('Firestore unavailable for 0501234567');
+    }
+    return realCollection(name);
   });
 
   const response = await request(buildApp())

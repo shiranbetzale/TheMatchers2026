@@ -56,15 +56,18 @@ export const useAppNotifications = () => {
 
   const openCreatedProfile = useCallback(
     async (profileId: string) => {
+      if (!profileId) {
+        navigateToNotificationTarget('AllCardsScreen');
+        return;
+      }
+
       try {
-        const response = await api.get('/api/profiles', {skipLoader: true});
-        const profiles = Array.isArray(response.data?.profiles)
-          ? response.data.profiles
-          : [];
-        const profile = profiles.find(
-          (item: BackendProfile) =>
-            String(item._id || item.id || '') === profileId,
-        );
+        // One profile by id, not the whole list. The server still applies the
+        // access rules, so a profile the user cannot see is not returned.
+        const response = await api.get(`/api/profiles/${encodeURIComponent(profileId)}`, {
+          skipLoader: true,
+        });
+        const profile = response.data?.profile as BackendProfile | undefined;
 
         if (!profile) {
           navigateToNotificationTarget('AllCardsScreen');

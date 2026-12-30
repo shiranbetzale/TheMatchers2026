@@ -1,6 +1,7 @@
 function createFakeFirestore() {
   const collections = new Map();
   let idCounter = 1;
+  let transactionQueue = Promise.resolve();
 
   function getMap(name) {
     if (!collections.has(name)) {
@@ -26,6 +27,12 @@ function createFakeFirestore() {
 
     if (op === 'array-contains') {
       return Array.isArray(actual) && actual.includes(value);
+    }
+
+    if (op === '<' || op === '<=') {
+      const left = Number(actual);
+      const right = Number(value);
+      return Number.isFinite(left) && (op === '<' ? left < right : left <= right);
     }
 
     return String(actual) === String(value);
@@ -134,8 +141,11 @@ function createFakeFirestore() {
     collection,
     // Single-process stand-in for a transaction: reads and writes go straight
     // to the fake store, and a throw from `fn` leaves earlier writes in place,
-    // so the callers under test must validate before they write.
-    async runTransaction(fn) {
+    // so the callers under test must validate before they write. Transactions
+    // run one at a time, as Firestore serializes conflicting transactions, so
+    // a read-check-write inside one transaction cannot interleave with another.
+    // A transaction must not start another transaction inside `fn`.
+    runTransaction(fn) {
       const transaction = {
         get: ref => ref.get(),
         set: (ref, data, options) => ref.set(data, options),
@@ -143,7 +153,12 @@ function createFakeFirestore() {
         create: (ref, data) => ref.create(data),
         delete: ref => ref.delete(),
       };
-      return fn(transaction);
+      const run = transactionQueue.then(() => fn(transaction));
+      transactionQueue = run.then(
+        () => undefined,
+        () => undefined,
+      );
+      return run;
     },
     // Like a Firestore batch: every update must target an existing document.
     // All operations are checked before any of them is applied.

@@ -8,6 +8,7 @@ const {normalizeEmail, findAllUsers, findUserByPhoneOrEmail} = require('./userLo
 const {requireFields, validatePassword, createHttpError} = require('./validation');
 const {hashPassword} = require('./passwordHash');
 const {createToken, sanitizeUser, tokenExpiresAt} = require('./tokens');
+const {issueRevocationCredential} = require('../../services/revocationCredentials');
 const {publicHttpError} = require('../../middleware/errorHandler');
 
 // The first administrator is created by someone who holds the bootstrap token
@@ -107,10 +108,12 @@ function registerRoutes(router) {
 
       await user.save();
 
+      const token = createToken(user);
       res.status(201).json({
         user: sanitizeUser(user),
-        token: createToken(user),
+        token,
         expiresAt: tokenExpiresAt(),
+        revocationCredential: await issueRevocationCredential(token, user.id || user._id),
       });
     } catch (error) {
       if (lockAcquired) {
@@ -155,10 +158,12 @@ function registerRoutes(router) {
 
         await user.save();
 
+        const token = createToken(user);
         res.status(201).json({
           user: sanitizeUser(user),
-          token: createToken(user),
+          token,
           expiresAt: tokenExpiresAt(),
+          revocationCredential: await issueRevocationCredential(token, user.id || user._id),
         });
       } catch (error) {
         next(error);

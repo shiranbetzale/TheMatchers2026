@@ -3,6 +3,7 @@ const {findUserByPhone} = require('./userLookup');
 const {requireFields} = require('./validation');
 const {hashPassword, verifyPassword} = require('./passwordHash');
 const {createToken, sanitizeUser, tokenExpiresAt} = require('./tokens');
+const {issueRevocationCredential} = require('../../services/revocationCredentials');
 const {pseudonymizeUserId} = require('../../services/logRedaction');
 const {temporaryUnavailable, publicHttpError} = require('../../middleware/errorHandler');
 const {rateLimit, ipKey, phoneKey, MINUTE} = require('../../services/rateLimit');
@@ -74,10 +75,12 @@ function loginRoutes(router) {
         }
       }
 
+      const token = createToken(user);
       res.json({
         user: sanitizeUser(user),
-        token: createToken(user),
+        token,
         expiresAt: tokenExpiresAt(),
+        revocationCredential: await issueRevocationCredential(token, user.id || user._id),
       });
     } catch (error) {
       next(error);

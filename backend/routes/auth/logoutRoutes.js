@@ -2,6 +2,12 @@ const {getFirestore} = require('../../config/firebase');
 const {requireAuth} = require('../../middleware/auth');
 const {revokeSession} = require('../../services/sessionRevocation');
 const DeviceToken = require('../../models/DeviceToken');
+const {
+  isWellFormed,
+  redeemRevocationCredential,
+} = require('../../services/revocationCredentials');
+const {rateLimit, ipKey, MINUTE} = require('../../services/rateLimit');
+const {publicHttpError, temporaryUnavailable} = require('../../middleware/errorHandler');
 
 // Timestamp-only registrations need the device endpoint's installation check.
 // A session-wide logout must never select registrations by issue time alone.
@@ -42,6 +48,40 @@ function logoutRoutes(router) {
       next(error);
     }
   });
+
+  revokeWithCredentialRoute(router);
+}
+
+// Ends one session with its revocation-only credential, for a sign-out that
+// happened offline. Deliberately not behind requireAuth: the credential is the
+// only thing it checks. A storage failure answers 503, and the credential is
+// kept on the device for the next attempt. The credential is never written to
+// the response or to the error log.
+function revokeWithCredentialRoute(router) {
+  router.post(
+    '/revoke-session',
+    rateLimit({name: 'revoke-session', limit: 30, windowMs: 15 * MINUTE, keys: ipKey('revoke-session')}),
+    async (req, res, next) => {
+      const secret = req.body?.revocationCredential;
+
+      if (!isWellFormed(secret)) {
+        return next(publicHttpError(400, 'invalid_request', 'The request is incomplete.'));
+      }
+
+      try {
+        const result = await redeemRevocationCredential(secret);
+
+        if (result.status !== 'revoked') {
+          // Used, expired or unknown: nothing is left to end. The client treats this as done.
+          return res.status(401).json({error: 'unauthorized'});
+        }
+
+        return res.json({ok: true, revoked: true, deviceTokensRemoved: result.deviceTokensRemoved});
+      } catch (error) {
+        return next(temporaryUnavailable(error));
+      }
+    },
+  );
 }
 
 module.exports = logoutRoutes;

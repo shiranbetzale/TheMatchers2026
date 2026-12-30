@@ -1,3 +1,17 @@
+// The server calls made after a sign-out are answered locally here, so no
+// test reaches the network or logs after it has finished.
+jest.mock('./api', () => ({
+  __esModule: true,
+  default: {
+    post: jest.fn(async () => ({data: {ok: true}})),
+    delete: jest.fn(async () => ({data: {ok: true}})),
+    get: jest.fn(async () => ({data: {}})),
+  },
+  enableGlobalApiLoader: jest.fn(),
+  setApiAuthToken: jest.fn(async () => undefined),
+  warmBackend: jest.fn(async () => undefined),
+}));
+
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Keychain from 'react-native-keychain';
 

@@ -1,5 +1,7 @@
 const {redactForLog} = require('../../services/logRedaction');
 const User = require('../../models/User');
+const Profile = require('../../models/Profile');
+const {buildPhoneLookupValues} = require('../auth/phone');
 
 // The matchmaker or admin a profile is assigned to must be an active staff
 // account now. The id comes from a client, so it is never trusted on its own.
@@ -226,7 +228,52 @@ function createAccessError(message, code, status) {
   return error;
 }
 
+// The same candidate (same name and phone) may not be added twice, whoever adds
+// them. Several children may share a phone, so the name is part of the check.
+// Phone formats are compared by their lookup variants (05x, 972, +972).
+function normalizeCandidateName(value) {
+  return String(value || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
+// Returns true when a profile with this name and phone already exists. Only the
+// boolean leaves this check, never the matching record. `excludeId` names the
+// profile being edited, so a save that keeps its own name and phone is not a
+// duplicate of itself.
+async function isDuplicateCandidate({fullName, name, phone}, {excludeId} = {}) {
+  const normalizedName = normalizeCandidateName(fullName || name);
+
+  for (const value of buildPhoneLookupValues(phone)) {
+    const sameNumber = await Profile.find({phone: value});
+    if (
+      sameNumber.some(
+        profile =>
+          (!excludeId || String(profile.id) !== String(excludeId)) &&
+          normalizeCandidateName(getProfileName(profile)) === normalizedName,
+      )
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+async function assertNoDuplicateCandidate(payload, options) {
+  if (await isDuplicateCandidate(payload, options)) {
+    throw createAccessError(
+      'This candidate already exists in the system',
+      'candidate_already_exists',
+      409,
+    );
+  }
+}
+
 module.exports = {
+  isDuplicateCandidate,
+  assertNoDuplicateCandidate,
   createAccessError,
   resolveActiveMatchmaker,
   logDev,

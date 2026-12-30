@@ -59,17 +59,14 @@ test('sign-out unregisters this install with the session token still in hand', a
   expect(Keychain.setGenericPassword).not.toHaveBeenCalled();
 });
 
-test('an offline sign-out keeps the unregistration for the next start', async () => {
+test('an offline sign-out keeps no session token on the device', async () => {
   await rememberRegistration(registration);
   mockedDelete.mockRejectedValueOnce(offline);
 
   await expect(unregisterOnSignOut('session-1')).resolves.toBe(false);
 
-  expect(Keychain.setGenericPassword).toHaveBeenCalledWith(
-    'pending',
-    JSON.stringify({...registration, sessionToken: 'session-1'}),
-    expect.objectContaining({service: expect.stringContaining('pushUnregister')}),
-  );
+  expect(Keychain.setGenericPassword).not.toHaveBeenCalled();
+  expect(await AsyncStorage.getItem('pushLastRegistered')).toBeNull();
 });
 
 test('a rejected session does not leave a retry behind', async () => {
@@ -90,7 +87,7 @@ test('sign-out without a session token cannot unregister and clears the local re
   expect(await AsyncStorage.getItem('pushLastRegistered')).toBeNull();
 });
 
-test('startup retries a kept unregistration and clears it once the server accepts', async () => {
+test('startup sends an earlier version\u2019s kept unregistration once, then clears it', async () => {
   (Keychain.getGenericPassword as jest.Mock).mockResolvedValueOnce({
     password: JSON.stringify({...registration, sessionToken: 'session-1'}),
   });
@@ -102,7 +99,7 @@ test('startup retries a kept unregistration and clears it once the server accept
   expect(Keychain.resetGenericPassword).toHaveBeenCalled();
 });
 
-test('startup keeps the kept unregistration while the network is still down', async () => {
+test('startup removes an entry kept by an earlier version, even while the network is down', async () => {
   (Keychain.getGenericPassword as jest.Mock).mockResolvedValueOnce({
     password: JSON.stringify({...registration, sessionToken: 'session-1'}),
   });
@@ -110,5 +107,5 @@ test('startup keeps the kept unregistration while the network is still down', as
 
   await flushPendingUnregistration();
 
-  expect(Keychain.resetGenericPassword).not.toHaveBeenCalled();
+  expect(Keychain.resetGenericPassword).toHaveBeenCalled();
 });

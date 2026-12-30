@@ -15,11 +15,17 @@ async function enrichProfilesWithMatcher(profiles) {
     ),
   );
 
+  // Only the matchmakers these profiles name are read, one document each.
+  // Reading the whole users collection on every profile request was costly.
   const usersById = new Map();
 
   if (matchmakerIds.length) {
-    const users = await User.find({});
-    users.forEach(user => usersById.set(String(user.id), user));
+    const users = await Promise.all(matchmakerIds.map(id => User.findById(id)));
+    users.forEach(user => {
+      if (user) {
+        usersById.set(String(user.id), user);
+      }
+    });
   }
 
   return Promise.all(

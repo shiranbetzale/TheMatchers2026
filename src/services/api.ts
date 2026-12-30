@@ -7,6 +7,7 @@ import {loadAuthToken} from './api.authToken';
 import {startLoading, stopLoading} from './api.loader';
 import {showNetworkError} from './api.networkError';
 import {notifyUnauthorized} from './unauthorizedRequest';
+import {notifyRequestSucceeded} from './connectivity';
 
 export {enableGlobalApiLoader} from './api.loader';
 
@@ -60,7 +61,7 @@ api.interceptors.request.use(
     if (error?.config?.usesGlobalLoader) {
       stopLoading();
     }
-    if (isNetworkError(error)) {
+    if (isNetworkError(error) && !error?.config?.silentNetworkError) {
       showNetworkError();
     }
     return Promise.reject(error);
@@ -72,6 +73,7 @@ api.interceptors.response.use(
     if (response.config.usesGlobalLoader) {
       stopLoading();
     }
+    notifyRequestSucceeded();
     return response;
   },
   error => {

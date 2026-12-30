@@ -10,8 +10,9 @@ import api from '../api';
 // - A random installId identifies this app installation. The server moves a
 //   push token to another account only when the installation matches.
 // - On sign-out the token is unregistered while the session token is still
-//   usable. If that fails (offline, server error), the unregistration is kept
-//   in the secure store and retried at the next app start.
+//   usable. If that fails (offline, server error), the session's revocation
+//   removes its registrations on the server (see revocationQueue.ts). No
+//   session token is kept on the device for this.
 // - A token that could not be unregistered stops receiving pushes on the
 //   server after 30 days without a sign-in on the device (see backend
 //   services/pushNotifications/tokens.js).
@@ -20,7 +21,6 @@ const INSTALL_ID_KEY = 'pushInstallId';
 const LAST_REGISTERED_KEY = 'pushLastRegistered';
 const UNREGISTER_TIMEOUT_MS = 5000;
 const PENDING_SERVICE = () => `thematchers.${APP_ENV}.pushUnregister`;
-const PENDING_ACCOUNT = 'pending';
 
 type Registration = {token: string; installId: string};
 type PendingUnregistration = Registration & {sessionToken: string};
@@ -55,14 +55,7 @@ export const rememberRegistration = (registration: Registration) =>
 const readRegistration = async (): Promise<Registration | null> =>
   readJson<Registration>(await AsyncStorage.getItem(LAST_REGISTERED_KEY));
 
-// 401 means the session token is no longer accepted; the server then answers
-// nothing else either. Such a registration cannot be removed by this device
-// and is left to the server's 30-day rule.
-const isRejected = (error: unknown) => {
-  const status = (error as {response?: {status?: number}})?.response?.status;
-  return status === 401 || status === 403;
-};
-
+// Removes this installation's registration for the session that owns it.
 const sendUnregister = (registration: Registration, sessionToken: string) =>
   api.delete('/api/notifications/device-token', {
     data: {token: registration.token, installId: registration.installId},
@@ -70,12 +63,6 @@ const sendUnregister = (registration: Registration, sessionToken: string) =>
     skipAuthToken: true,
     skipLoader: true,
     timeout: UNREGISTER_TIMEOUT_MS,
-  });
-
-const storePending = (pending: PendingUnregistration) =>
-  Keychain.setGenericPassword(PENDING_ACCOUNT, JSON.stringify(pending), {
-    service: PENDING_SERVICE(),
-    accessible: Keychain.ACCESSIBLE.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
   });
 
 const clearPending = () => Keychain.resetGenericPassword({service: PENDING_SERVICE()});
@@ -99,14 +86,8 @@ export const unregisterOnSignOut = async (sessionToken: string | null): Promise<
       await sendUnregister(registration, sessionToken);
       await AsyncStorage.removeItem(LAST_REGISTERED_KEY);
       return true;
-    } catch (error) {
+    } catch {
       await AsyncStorage.removeItem(LAST_REGISTERED_KEY);
-
-      if (!isRejected(error)) {
-        // Offline or a server error: retry at the next start while the session
-        // token is still valid.
-        await storePending({...registration, sessionToken});
-      }
       return false;
     }
   } catch {
@@ -114,8 +95,9 @@ export const unregisterOnSignOut = async (sessionToken: string | null): Promise<
   }
 };
 
-// Retries an unregistration that was kept from an earlier sign-out. Run at app
-// start. A rejected or completed attempt clears it; a network failure keeps it.
+// Earlier versions kept an unregistration, with its session token, for a retry
+// at the next start. Such an entry is removed here: it gets one attempt, and
+// is deleted whatever the outcome, so no session token stays on the device.
 export const flushPendingUnregistration = async (): Promise<void> => {
   try {
     const stored = await Keychain.getGenericPassword({service: PENDING_SERVICE()});
@@ -125,15 +107,17 @@ export const flushPendingUnregistration = async (): Promise<void> => {
       return;
     }
 
-    try {
-      await sendUnregister(pending, pending.sessionToken);
-      await clearPending();
-    } catch (error) {
-      if (isRejected(error)) {
-        await clearPending();
+    if (pending.sessionToken && pending.token) {
+      try {
+        await sendUnregister(pending, pending.sessionToken);
+      } catch {
+        // Best effort. An entry from an older version may have no revocation
+        // credential, so nothing else removes it; the server's 30-day rule does.
       }
     }
+
+    await clearPending();
   } catch {
-    // The entry stays; the next start retries.
+    // The entry is retried at the next start.
   }
 };

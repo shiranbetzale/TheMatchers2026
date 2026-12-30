@@ -3,9 +3,16 @@ const {notifyContactRequestCreated} = require('../../services/pushNotifications'
 const {emailRegex} = require('./helpers');
 const {redactForLog} = require('../../services/logRedaction');
 const {publicServerError} = require('../../middleware/errorHandler');
+const {rateLimit, ipKey, HOUR} = require('../../services/rateLimit');
+
+// Public form: a few submissions per address per hour, and bounded field sizes.
+const contactLimits = [
+  rateLimit({name: 'contact-ip', limit: 5, windowMs: HOUR, keys: ipKey('contact')}),
+];
+const MAX_LENGTH = {name: 200, email: 320, phone: 40, message: 4000};
 
 function createRoute(router) {
-  router.post('/', async (req, res, next) => {
+  router.post('/', ...contactLimits, async (req, res, next) => {
     try {
       const {name, email, phone = '', message} = req.body || {};
 
@@ -25,6 +32,21 @@ function createRoute(router) {
           error: 'missing_field',
           field: missingField,
           message: `Missing required field: ${missingField}`,
+        });
+      }
+
+      const tooLong = [
+        ['name', cleanName],
+        ['email', cleanEmail],
+        ['phone', cleanPhone],
+        ['message', cleanMessage],
+      ].find(([field, value]) => value.length > MAX_LENGTH[field])?.[0];
+
+      if (tooLong) {
+        return res.status(400).json({
+          error: 'field_too_long',
+          field: tooLong,
+          message: `Field too long: ${tooLong}`,
         });
       }
 

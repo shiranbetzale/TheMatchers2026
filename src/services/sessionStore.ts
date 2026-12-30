@@ -37,6 +37,8 @@ export type SessionRecord = {
   name?: string;
   email?: string;
   commitmentAcceptedAt?: string;
+  // Revocation-only credential for this session (see revocationQueue.ts).
+  revocationCredential?: string;
 };
 
 const SESSION_ACCOUNT = 'session';
@@ -81,6 +83,7 @@ const sanitizeRecord = (value: unknown): SessionRecord | null => {
     name: readString(raw.name),
     email: readString(raw.email),
     commitmentAcceptedAt: readString(raw.commitmentAcceptedAt),
+    revocationCredential: readString(raw.revocationCredential),
   };
 };
 

@@ -27,6 +27,14 @@ const {hasCompletedMeeting} = require('../routes/matches/helpers');
 // plan is in docs/meeting-pair-migration.md.
 
 const ACTIVE_MEETING_CODE = 'active_meeting_exists';
+const PAIR_EXISTS_CODE = 'match_exists';
+
+function pairExistsError() {
+  return Object.assign(
+    new Error('A match record already exists for this pair.'),
+    {status: 409, code: PAIR_EXISTS_CODE},
+  );
+}
 
 function pairDocId(candidateId, matchWithId) {
   const [first, second] = [String(candidateId), String(matchWithId)].sort();
@@ -151,8 +159,42 @@ async function savePairMatch(args) {
   });
 }
 
+// Creates the pair's record. Refused with 409 `match_exists` when the pair
+// already has one, in either order, including a record written before the
+// deterministic ids. The check and the write share one transaction, so two
+// concurrent creates for the same pair cannot both succeed.
+async function createPairMatch({candidateId, matchWithId, owner, notes}) {
+  const existingId = await findPairMatchId(candidateId, matchWithId);
+  if (existingId) {
+    throw pairExistsError();
+  }
+
+  return getFirestore().runTransaction(async transaction => {
+    const staged = await stagePairMatch(transaction, {
+      candidateId,
+      matchWithId,
+      owner,
+      existingId: null,
+      mutate: record => {
+        if (notes !== undefined) {
+          record.notes = notes;
+        }
+        return record;
+      },
+    });
+
+    if (staged.previous) {
+      throw pairExistsError();
+    }
+
+    staged.apply();
+    return staged.id;
+  });
+}
+
 module.exports = {
   ACTIVE_MEETING_CODE,
+  PAIR_EXISTS_CODE,
   pairDocId,
   findPairMatchId,
   meetingFieldsFor,
@@ -160,4 +202,5 @@ module.exports = {
   applyMeetingChange,
   stagePairMatch,
   savePairMatch,
+  createPairMatch,
 };

@@ -7,6 +7,7 @@ const {
   assertCanLinkPartner,
   createAccessError,
   resolveActiveMatchmaker,
+  assertNoDuplicateCandidate,
 } = require('./helpers');
 const {pickProfileFields} = require('./fields');
 const {enrichProfilesWithMatcher} = require('./enrichment');
@@ -116,6 +117,7 @@ function createRoute(router) {
           assertCanLinkPartner(req.user, payload, partner);
         }
 
+        await assertNoDuplicateCandidate(payload);
         const profile = await Profile.create(payload);
         const [enrichedProfile] = await enrichProfilesWithMatcher(profile);
 

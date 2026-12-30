@@ -69,7 +69,11 @@ function requireAuth(roles = []) {
       if (revoked) {
         return unauthorized(res, 'Session revoked');
       }
-      req.session = {jti: String(payload.jti || ''), iat: Number(payload.iat || 0)};
+      req.session = {
+        jti: String(payload.jti || ''),
+        iat: Number(payload.iat || 0),
+        exp: Number(payload.exp || 0),
+      };
 
       // A candidate token (role "user" with a matchmakerPhone claim) is resolved
       // to a candidate account, not to the matchmaker named in `sub`.

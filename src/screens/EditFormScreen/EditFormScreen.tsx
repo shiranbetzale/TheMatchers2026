@@ -5,7 +5,6 @@ import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import CustomHeader from '../../components/CustomHeader/CustomHeader';
 import SaveSvg from '../../assets/images/save.svg';
 import HomeScreen from '../HomeScreen/HomeScreen';
-import {styles} from './EditFormScreen.style';
 import {RootStackParamList} from '../../components/MainStackNavigation/MainStackNavigation.type';
 import {useLanguage} from '../../utils/LanguageProvider';
 import {useMessage} from '../../utils/MessageProvider';

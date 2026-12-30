@@ -317,6 +317,230 @@ describe('orphaned images after a failed profile creation', () => {
   });
 });
 
+describe('the same candidate cannot be added twice', () => {
+  const matchmakerSession = async (n) => {
+    const {token} = await createAuthedUser(User, {
+      role: 'matchmaker',
+      phone: `05066000${n}0`,
+      email: `matchmaker-dup${n}@example.test`,
+    });
+    return token;
+  };
+
+  test('a second matchmaker cannot add a candidate who is already in the system', async () => {
+    const first = await matchmakerSession(1);
+    const second = await matchmakerSession(2);
+
+    const created = await createChild(first, child('רחל לוי', '0500000400'));
+    const duplicate = await createChild(second, child('רחל לוי', '0500000400'));
+
+    expect(created.status).toBe(201);
+    expect(duplicate.status).toBe(409);
+    expect(duplicate.body.error).toBe('candidate_already_exists');
+    expect(await Profile.find({fullName: 'רחל לוי'})).toHaveLength(1);
+  });
+
+  test('the same candidate under another phone format is still a duplicate', async () => {
+    const first = await matchmakerSession(3);
+    const second = await matchmakerSession(4);
+
+    await createChild(first, child('רחל לוי', '0500000401'));
+    const duplicate = await createChild(second, child('רחל לוי', '050-000-0401'));
+
+    expect(duplicate.status).toBe(409);
+  });
+
+  test('extra spaces and letter case do not make a different candidate', async () => {
+    const first = await matchmakerSession(5);
+    const second = await matchmakerSession(6);
+
+    await createChild(first, child('Rachel Levi', '0500000402'));
+    const duplicate = await createChild(second, child('  rachel   levi ', '0500000402'));
+
+    expect(duplicate.status).toBe(409);
+  });
+
+  test('the same name with another phone number is a different candidate', async () => {
+    const first = await matchmakerSession(7);
+    const second = await matchmakerSession(8);
+
+    await createChild(first, child('רחל לוי', '0500000403'));
+    const other = await createChild(second, child('רחל לוי', '0500000404'));
+
+    expect(other.status).toBe(201);
+  });
+
+  test('two children of one parent with different names are both allowed', async () => {
+    const {token} = await accountHolder();
+
+    const first = await createChild(token, child('ילדה ראשונה', '0500000405'));
+    const second = await createChild(token, child('ילדה שנייה', '0500000405'));
+
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+  });
+});
+
+describe('GET /api/profiles/duplicate-check', () => {
+  const check = (token, query) =>
+    request(app).get('/api/profiles/duplicate-check').set(auth(token)).query(query);
+
+  test('reports an existing candidate with the same name and phone, in any phone format', async () => {
+    const {token} = await createAuthedUser(User, {
+      role: 'matchmaker',
+      phone: '0506600900',
+      email: 'matchmaker-check@example.test',
+    });
+    await createChild(token, child('רחל לוי', '0500000500'));
+
+    const response = await check(token, {fullName: '  רחל   לוי ', phone: '050-000-0500'});
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({exists: true});
+  });
+
+  test('reports no candidate for a new name or a new phone', async () => {
+    const {token} = await createAuthedUser(User, {
+      role: 'matchmaker',
+      phone: '0506600901',
+      email: 'matchmaker-check2@example.test',
+    });
+    await createChild(token, child('רחל לוי', '0500000501'));
+
+    const otherName = await check(token, {fullName: 'שרה כהן', phone: '0500000501'});
+    const otherPhone = await check(token, {fullName: 'רחל לוי', phone: '0500000502'});
+
+    expect(otherName.body).toEqual({exists: false});
+    expect(otherPhone.body).toEqual({exists: false});
+  });
+
+  test('requires both name and phone', async () => {
+    const {token} = await createAuthedUser(User, {
+      role: 'matchmaker',
+      phone: '0506600902',
+      email: 'matchmaker-check3@example.test',
+    });
+
+    const response = await check(token, {fullName: 'רחל לוי'});
+
+    expect(response.status).toBe(400);
+  });
+
+  test('does not return the matching record, only the answer', async () => {
+    const {token} = await createAuthedUser(User, {
+      role: 'matchmaker',
+      phone: '0506600903',
+      email: 'matchmaker-check4@example.test',
+    });
+    await createChild(token, child('רחל לוי', '0500000503'));
+
+    const response = await check(token, {fullName: 'רחל לוי', phone: '0500000503'});
+
+    expect(Object.keys(response.body)).toEqual(['exists']);
+  });
+});
+
+describe('duplicate check: who may ask, limits, archived profiles and save parity', () => {
+  const check = (token, query) =>
+    request(app).get('/api/profiles/duplicate-check').set(auth(token)).query(query);
+
+  const staffToken = async (n, role = 'matchmaker') => {
+    const {token} = await createAuthedUser(User, {
+      role,
+      phone: `05077000${n}0`,
+      email: `staff-check${n}@example.test`,
+    });
+    return token;
+  };
+
+  test('a matchmaker and an admin may ask', async () => {
+    const matchmaker = await staffToken(1);
+    const admin = await staffToken(2, 'admin');
+
+    expect((await check(matchmaker, {fullName: 'רחל לוי', phone: '0500000600'})).status).toBe(200);
+    expect((await check(admin, {fullName: 'רחל לוי', phone: '0500000600'})).status).toBe(200);
+  });
+
+  test('a parent account cannot ask, even for its own child', async () => {
+    const {token} = await accountHolder();
+
+    const response = await check(token, {fullName: 'ילדה', phone: PARENT_PHONE});
+
+    expect(response.status).toBe(403);
+    expect(response.body).not.toHaveProperty('exists');
+  });
+
+  test('a request without a valid session is refused', async () => {
+    const response = await request(app)
+      .get('/api/profiles/duplicate-check')
+      .query({fullName: 'רחל לוי', phone: '0500000600'});
+
+    expect(response.status).toBe(401);
+  });
+
+  test('a matchmaker is limited to 60 checks in 15 minutes, then gets 429', async () => {
+    const token = await staffToken(3);
+    const query = {fullName: 'שם לבדיקה', phone: '0500000601'};
+
+    for (let i = 0; i < 60; i += 1) {
+      const allowed = await check(token, query);
+      expect(allowed.status).toBe(200);
+    }
+    const blocked = await check(token, query);
+
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error).toBe('rate_limited');
+    expect(blocked.headers['retry-after']).toBeDefined();
+  });
+
+  test('the limit belongs to each matchmaker, not shared between them', async () => {
+    const first = await staffToken(4);
+    const second = await staffToken(5);
+    const query = {fullName: 'שם לבדיקה', phone: '0500000602'};
+
+    for (let i = 0; i < 60; i += 1) {
+      await check(first, query);
+    }
+
+    expect((await check(first, query)).status).toBe(429);
+    expect((await check(second, query)).status).toBe(200);
+  });
+
+  test('an archived candidate counts as existing, in the check and on save', async () => {
+    const matchmaker = await staffToken(6);
+    await Profile.create({
+      ...child('ארכיון לבדיקה', '0500000603'),
+      status: 'archived',
+      assignedMatchmaker: 'someone',
+    });
+
+    const answer = await check(matchmaker, {fullName: 'ארכיון לבדיקה', phone: '0500000603'});
+    const save = await createChild(matchmaker, child('ארכיון לבדיקה', '0500000603'));
+
+    expect(answer.body).toEqual({exists: true});
+    expect(save.status).toBe(409);
+    expect(save.body.error).toBe('candidate_already_exists');
+  });
+
+  test('the check and the save give the same answer for the same name and phone', async () => {
+    const matchmaker = await staffToken(7);
+    const cases = [
+      {fullName: 'רחל לוי', phone: '0500000604'},
+      {fullName: '  רחל   לוי ', phone: '050-000-0604'},
+      {fullName: 'רחל לוי', phone: '0500000605'},
+      {fullName: 'שרה כהן', phone: '0500000604'},
+    ];
+    await createChild(matchmaker, child('רחל לוי', '0500000604'));
+
+    for (const candidate of cases) {
+      const answer = await check(matchmaker, candidate);
+      const save = await createChild(matchmaker, child(candidate.fullName, candidate.phone));
+
+      expect(answer.body.exists).toBe(save.status === 409);
+    }
+  });
+});
+
 describe('candidate phone numbers stay separate from the account', () => {
   test('candidates of one account may have different phone numbers', async () => {
     const {token, user} = await accountHolder({phone: '0500000900'});

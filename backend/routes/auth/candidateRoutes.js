@@ -3,6 +3,7 @@ const {normalizePhone, normalizeLocalPhone} = require('./phone');
 const {findUserByPhone} = require('./userLookup');
 const {requireFields} = require('./validation');
 const {createCandidateToken, tokenExpiresAt} = require('./tokens');
+const {issueRevocationCredential} = require('../../services/revocationCredentials');
 const {publicHttpError, temporaryUnavailable} = require('../../middleware/errorHandler');
 const {rateLimit, ipKey, phoneKey, HOUR, MINUTE} = require('../../services/rateLimit');
 
@@ -55,7 +56,10 @@ async function findActiveMatchmaker(matchmakerPhone) {
 const isInvalidFirebaseToken = error =>
   typeof error?.code === 'string' && error.code.startsWith('auth/');
 
-function buildCandidateSession(matchmaker, phone, matchmakerPhone) {
+async function buildCandidateSession(matchmaker, phone, matchmakerPhone) {
+  const token = createCandidateToken(matchmaker, phone);
+  const candidateId = `candidate-${String(phone).replace(/\D/g, '')}`;
+
   return {
     user: {
       // The candidate account, as the auth middleware resolves it. The
@@ -67,8 +71,9 @@ function buildCandidateSession(matchmaker, phone, matchmakerPhone) {
       matchmakerPhone,
       matchmakerId: String(matchmaker.id || matchmaker._id),
     },
-    token: createCandidateToken(matchmaker, phone),
+    token,
     expiresAt: tokenExpiresAt(),
+    revocationCredential: await issueRevocationCredential(token, candidateId),
     nextScreen: 'ChildrenScreen',
   };
 }
@@ -127,7 +132,7 @@ function candidateRoutes(router) {
         throw invalidCandidateSession();
       }
 
-      res.json(buildCandidateSession(matchmaker, phone, matchmakerPhone));
+      res.json(await buildCandidateSession(matchmaker, phone, matchmakerPhone));
     } catch (error) {
       next(error);
     }

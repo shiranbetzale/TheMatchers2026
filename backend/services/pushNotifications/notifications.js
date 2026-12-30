@@ -1,5 +1,5 @@
 const {sendPushNotification} = require('./send');
-const {getAdminTokens, getAllUserTokens} = require('./tokens');
+const {getAdminTokens, getProfileStaffTokens} = require('./tokens');
 const {normalizeRelationshipStatus} = require('./relationshipStatusText');
 
 const Profile = require('../../models/Profile');
@@ -57,7 +57,8 @@ async function sendRelationship(status, profile, partner, ids) {
       titleEn,
       bodyEn,
     },
-    tokens: await getAllUserTokens(),
+    // Only the staff who may see these two profiles. Never every device.
+    tokens: await getProfileStaffTokens([profile, partner]),
   });
 }
 

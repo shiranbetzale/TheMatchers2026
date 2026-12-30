@@ -3,8 +3,13 @@ import {saveSession} from '../session';
 import {AUTH_REQUEST_TIMEOUT_MS, isE2EMatchmaker} from './constants';
 import {LoginResponse} from './types';
 
-const finishLogin = async (user: LoginResponse['user'], token: string, expiresAt?: number) => {
-  await saveSession({token, user, expiresAt});
+const finishLogin = async (
+  user: LoginResponse['user'],
+  token: string,
+  expiresAt?: number,
+  revocationCredential?: string | null,
+) => {
+  await saveSession({token, user, expiresAt, revocationCredential});
 
   return user;
 };
@@ -34,5 +39,10 @@ export async function loginWithPassword(phone: string, password: string) {
     },
   );
 
-  return finishLogin(response.data.user, response.data.token, response.data.expiresAt);
+  return finishLogin(
+    response.data.user,
+    response.data.token,
+    response.data.expiresAt,
+    response.data.revocationCredential,
+  );
 }

@@ -8,6 +8,7 @@ jest.mock('../services/pushNotifications', () => ({
 const request = require('supertest');
 const User = require('../models/User');
 const Profile = require('../models/Profile');
+const Match = require('../models/Match');
 const matchesRouter = require('./matches');
 const {notifyRelationshipStatus} = require('../services/pushNotifications');
 
@@ -106,6 +107,86 @@ describe('PUT /api/matches/tracking', () => {
       meetingTime: '18:00',
       meetingLocation: 'קפה בתל אביב',
     });
+  });
+});
+
+describe('POST /api/matches', () => {
+  const pairRecordsFor = async (a, b) => {
+    const all = await Match.find({});
+    return all.filter(
+      record =>
+        (String(record.candidate) === String(a) && String(record.matchWith) === String(b)) ||
+        (String(record.candidate) === String(b) && String(record.matchWith) === String(a)),
+    );
+  };
+
+  const setup = async () => {
+    const {token, user} = await createAuthedUser(User, {role: 'matchmaker'});
+    const a = await Profile.create({...candidate('מועמד א', '0500000070', 'male'), assignedMatchmaker: user.id});
+    const b = await Profile.create({...candidate('מועמדת ב', '0500000071', 'female'), assignedMatchmaker: user.id});
+    return {token, a, b};
+  };
+
+  test('creates one match record for a pair', async () => {
+    const {token, a, b} = await setup();
+
+    const response = await request(app)
+      .post('/api/matches')
+      .set('Authorization', `Bearer ${token}`)
+      .send({candidateId: a.id, matchWithId: b.id});
+
+    expect(response.status).toBe(201);
+    expect(response.body.match).toMatchObject({candidate: a.id, matchWith: b.id});
+    expect(await pairRecordsFor(a.id, b.id)).toHaveLength(1);
+  });
+
+  test('refuses a second match for the same pair, named in either order, with 409', async () => {
+    const {token, a, b} = await setup();
+    await request(app)
+      .post('/api/matches')
+      .set('Authorization', `Bearer ${token}`)
+      .send({candidateId: a.id, matchWithId: b.id})
+      .expect(201);
+
+    const response = await request(app)
+      .post('/api/matches')
+      .set('Authorization', `Bearer ${token}`)
+      .send({candidateId: b.id, matchWithId: a.id});
+
+    expect(response.status).toBe(409);
+    expect(response.body.error).toBe('match_exists');
+    expect(await pairRecordsFor(a.id, b.id)).toHaveLength(1);
+  });
+
+  test('refuses a match when the pair was already tracked', async () => {
+    const {token, a, b} = await setup();
+    await request(app)
+      .put('/api/matches/tracking')
+      .set('Authorization', `Bearer ${token}`)
+      .send({candidateId: a.id, matchWithId: b.id, offered: true})
+      .expect(200);
+
+    const response = await request(app)
+      .post('/api/matches')
+      .set('Authorization', `Bearer ${token}`)
+      .send({candidateId: a.id, matchWithId: b.id});
+
+    expect(response.status).toBe(409);
+    expect(await pairRecordsFor(a.id, b.id)).toHaveLength(1);
+  });
+
+  test('concurrent matches for one pair: one 201, one 409, one record', async () => {
+    const {token, a, b} = await setup();
+
+    const responses = await Promise.all([
+      request(app).post('/api/matches').set('Authorization', `Bearer ${token}`)
+        .send({candidateId: a.id, matchWithId: b.id}),
+      request(app).post('/api/matches').set('Authorization', `Bearer ${token}`)
+        .send({candidateId: b.id, matchWithId: a.id}),
+    ]);
+
+    expect(responses.map(response => response.status).sort()).toEqual([201, 409]);
+    expect(await pairRecordsFor(a.id, b.id)).toHaveLength(1);
   });
 });
 

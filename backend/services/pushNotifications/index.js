@@ -2,7 +2,7 @@ const {
   getUserTokens,
   getMatchmakerTokens,
   getAdminTokens,
-  getAllUserTokens,
+  getProfileStaffTokens,
 } = require('./tokens');
 const {sendPushNotification} = require('./send');
 const {
@@ -18,7 +18,7 @@ module.exports = {
   getUserTokens,
   getMatchmakerTokens,
   getAdminTokens,
-  getAllUserTokens,
+  getProfileStaffTokens,
   notifyContactRequestCreated,
   notifyProfileCreated,
   notifyProfileRelationshipStatus,

@@ -17,7 +17,12 @@ const finishVerification = async (
   if (data.user?.role !== 'user') {
     throw new Error('invalid_candidate_session');
   }
-  await saveSession({token: data.token, user: data.user, expiresAt: data.expiresAt});
+  await saveSession({
+    token: data.token,
+    user: data.user,
+    expiresAt: data.expiresAt,
+    revocationCredential: data.revocationCredential,
+  });
   return data;
 };
 

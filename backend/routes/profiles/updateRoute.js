@@ -4,6 +4,7 @@ const {
   assertProfileAccess,
   assertCanLinkPartner,
   assertCanEditPersonalFields,
+  assertNoDuplicateCandidate,
   resolveActiveMatchmaker,
 } = require('./helpers');
 const {
@@ -147,6 +148,23 @@ function updateRoute(router) {
         // Personal details are checked against the stored profile before any
         // field is applied, so a refused edit changes nothing.
         assertCanEditPersonalFields(req.user, profile, updates);
+
+        // Renaming a candidate or changing their phone must not create a second
+        // copy of an existing candidate. Checked only when name or phone changes,
+        // so an unrelated edit of an older record is not blocked.
+        const identityChanged =
+          ('fullName' in updates && updates.fullName !== profile.fullName) ||
+          ('phone' in updates && updates.phone !== profile.phone);
+
+        if (identityChanged) {
+          await assertNoDuplicateCandidate(
+            {
+              fullName: 'fullName' in updates ? updates.fullName : profile.fullName,
+              phone: 'phone' in updates ? updates.phone : profile.phone,
+            },
+            {excludeId: profile.id},
+          );
+        }
 
         const keptRefs = new Set(updates.images ?? previousRefs);
         const removedRefs = previousRefs.filter(ref => !keptRefs.has(ref));

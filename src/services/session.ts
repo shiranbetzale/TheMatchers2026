@@ -10,6 +10,7 @@ import {
 } from './sessionStore';
 import {unregisterOnSignOut} from './pushNotifications/pushRegistration';
 import {endServerSession} from './serverLogout';
+import {enqueueRevocation, flushPendingRevocations, redeemRevocation} from './revocationQueue';
 import {setUnauthorizedHandler} from './unauthorizedRequest';
 
 // The backend issues session tokens for 7 days and returns the exact expiry on
@@ -51,8 +52,10 @@ export const saveSession = async ({
   token,
   user,
   expiresAt,
+  revocationCredential,
 }: {
   token: string;
+  revocationCredential?: string | null;
   user: {
     id?: string;
     _id?: string;
@@ -75,6 +78,7 @@ export const saveSession = async ({
     phone: user.phone,
     name: user.fullName,
     email: user.email,
+    revocationCredential: revocationCredential || undefined,
   });
 
   notifySessionChanged();
@@ -89,23 +93,31 @@ export type SignOutResult = {
   draftsRemoved: boolean;
 };
 
-// Explicit sign-out by the user. Unregisters this device's push token while the
-// session token is still usable, removes the credentials, and deletes every
-// saved candidate draft. It never throws: the caller always gets to sign the
-// user out in the interface, and the result says what could not be removed.
-// Ends this session on the server. Best effort: when the server cannot be
-// reached, the local sign-out still completes and the session expires on its own.
-const revokeServerSession = async (sessionToken: string | null) => {
-  if (!(await endServerSession(sessionToken))) {
-    console.warn('[session] the server session could not be ended now');
-  }
-};
-
+// Explicit sign-out by the user. The local session is removed first, so the
+// app is signed out without waiting for the network. The server work follows
+// in the background:
+// - a session with a revocation-only credential is ended by that credential.
+//   The credential is stored before the local removal, so it is retried until
+//   the server accepts it, even when the device is offline or the app closes.
+// - a session from an older app version has no credential, so it is ended with
+//   its token, which is still held in memory for this call only.
+// The push registration is removed in the same background step. The function
+// never throws: the result says what could not be removed locally.
 export const clearSession = async (): Promise<SignOutResult> => {
   try {
-    const sessionToken = (await readSessionRecord())?.token ?? null;
-    await unregisterOnSignOut(sessionToken);
-    await revokeServerSession(sessionToken);
+    const record = await readSessionRecord();
+    const sessionToken = record?.token ?? null;
+    const credential = record?.revocationCredential ?? null;
+
+    let kept = true;
+    if (credential) {
+      kept = await enqueueRevocation(credential, record?.expiresAt ?? 0);
+      if (!kept) {
+        // The credential could not be stored. One immediate attempt is made in
+        // the background; if it fails, the session ends at its normal expiry.
+        console.warn('[session] the sign-out could not be kept for a retry');
+      }
+    }
 
     const credentialsRemoved = await deleteSessionRecord();
     const draftsRemoved = await clearAllCandidateWizardDrafts().catch(() => false);
@@ -114,9 +126,37 @@ export const clearSession = async (): Promise<SignOutResult> => {
       console.warn('[session] the secure session could not be removed yet');
     }
 
+    void endSessionOnServer(sessionToken, credential, kept);
+
     return {credentialsRemoved, draftsRemoved};
   } finally {
     notifySessionChanged();
+  }
+};
+
+// Server side of a sign-out. Runs after the local removal and never throws.
+const endSessionOnServer = async (
+  sessionToken: string | null,
+  credential: string | null,
+  credentialKept: boolean,
+) => {
+  try {
+    await unregisterOnSignOut(sessionToken);
+
+    if (credential) {
+      if (credentialKept) {
+        await flushPendingRevocations();
+      } else if ((await redeemRevocation(credential)) === 'retry') {
+        console.warn('[session] the server session could not be ended now');
+      }
+      return;
+    }
+
+    if (!(await endServerSession(sessionToken))) {
+      console.warn('[session] the server session could not be ended now');
+    }
+  } catch {
+    console.warn('[session] the server session could not be ended now');
   }
 };
 
