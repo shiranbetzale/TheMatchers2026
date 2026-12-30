@@ -5,6 +5,7 @@ try {
   jwt = null;
 }
 const User = require('../models/User');
+const {resolveCandidatePrincipal} = require('./candidatePrincipal');
 
 function requireAuth(roles = []) {
   return async (req, res, next) => {
@@ -26,6 +27,25 @@ function requireAuth(roles = []) {
         res.locals.errorMessage =
           verifyErr.name === 'TokenExpiredError' ? 'Token expired' : 'Invalid token';
         return res.status(401).json({ error: 'unauthorized' });
+      }
+
+      // A candidate token (role "user" with a matchmakerPhone claim) is resolved
+      // to a candidate account, not to the matchmaker named in `sub`.
+      if (payload.role === 'user' && payload.matchmakerPhone) {
+        const candidate = await resolveCandidatePrincipal(payload);
+
+        if (!candidate) {
+          res.locals.errorMessage = 'Candidate session is not valid';
+          return res.status(401).json({ error: 'unauthorized' });
+        }
+
+        if (roles.length && !roles.includes(candidate.role)) {
+          res.locals.errorMessage = 'Role "user" not permitted';
+          return res.status(403).json({ error: 'forbidden' });
+        }
+
+        req.user = candidate;
+        return next();
       }
 
       const user = await User.findById(payload.sub);

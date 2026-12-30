@@ -109,3 +109,29 @@ describe('session service', () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('candidate commitment acceptance', () => {
+  const AsyncStorage = require('@react-native-async-storage/async-storage');
+
+  it('is remembered after it is accepted, until the next login', async () => {
+    const {hasAcceptedCommitment, saveCommitmentAccepted, saveSession} = require('./session');
+
+    expect(await hasAcceptedCommitment()).toBe(false);
+
+    await saveCommitmentAccepted();
+    expect(await hasAcceptedCommitment()).toBe(true);
+
+    await saveSession('user');
+    expect(await hasAcceptedCommitment()).toBe(false);
+  });
+
+  it('is cleared on sign out', async () => {
+    const {hasAcceptedCommitment, saveCommitmentAccepted, clearSession} = require('./session');
+
+    await saveCommitmentAccepted();
+    await clearSession();
+
+    expect(await hasAcceptedCommitment()).toBe(false);
+    expect(AsyncStorage.removeItem).toHaveBeenCalledWith('candidateCommitmentAcceptedAt');
+  });
+});

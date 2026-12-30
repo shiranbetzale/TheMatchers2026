@@ -126,8 +126,13 @@ app.use((err, _req, res, _next) => {
 
   res.locals.errorMessage = err.message || 'Unexpected error';
 
+  // Client errors (4xx) may carry a specific code, such as image_not_owned,
+  // which the app maps to its own message. Server errors keep the generic code.
+  const errorCode =
+    status < 500 && typeof err.code === 'string' ? err.code : 'server_error';
+
   res.status(status).json({
-    error: 'server_error',
+    error: errorCode,
     message: err.message || 'Unexpected error',
   });
 });

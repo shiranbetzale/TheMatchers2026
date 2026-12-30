@@ -1,9 +1,9 @@
 import {AxiosError} from 'axios';
-import {CommonActions} from '@react-navigation/native';
 import {useLanguage} from '../../utils/LanguageProvider';
 import {useMessage} from '../../utils/MessageProvider';
 import {sendCandidateCode, verifyCandidateCode} from '../../services/auth';
 import {saveSession} from '../../services/session';
+import {resetToHomeRoute} from '../../services/postLoginRoute';
 import {registerForPushNotifications} from '../../services/pushNotifications';
 import {startLoading, stopLoading} from '../../services/api.loader';
 import {getFirebasePhoneErrorKey, getVerificationErrorKey} from './Login.helpers';
@@ -116,22 +116,9 @@ export const useCandidateVerification = (
       setResendCooldown(0);
       setCandidateCodeModalVisible(false);
 
-      navigation.dispatch(
-        CommonActions.reset({
-          index: 0,
-          routes: [
-            {
-              name: 'Wizard',
-              params: {
-                resetToken: Date.now(),
-                mode: 'create',
-                candidatePhone: cleanCandidatePhone,
-                matchmakerPhone: cleanMatchmakerPhone,
-              },
-            },
-          ],
-        }),
-      );
+      // A candidate lands on "My Candidates", the same as a restored session.
+      // The Wizard opens only when the candidate adds or edits a card.
+      resetToHomeRoute(navigation, 'user');
     } catch (err) {
       const error = err as AxiosError<{message?: string}>;
       const firebaseErrorKey = getFirebasePhoneErrorKey(err);

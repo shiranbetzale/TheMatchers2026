@@ -18,7 +18,7 @@ export type CandidateVerifyResponse = {
     matchmakerPhone: string;
   };
   token: string;
-  nextScreen: 'Wizard';
+  nextScreen: 'ChildrenScreen';
 };
 
 export type CandidateCodeArgs = {

@@ -189,7 +189,7 @@ describe('POST /auth/candidate/verify-firebase', () => {
       });
 
     expect(response.status).toBe(200);
-    expect(response.body.nextScreen).toBe('Wizard');
+    expect(response.body.nextScreen).toBe('ChildrenScreen');
   });
 
   test('rejects when the firebase-verified phone does not match the submitted phone', async () => {

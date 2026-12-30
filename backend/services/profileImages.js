@@ -57,8 +57,54 @@ async function deleteOrphanedProfileImages(urls, ownerId) {
   return {deleted, kept};
 }
 
+// An account holder may reference only photos stored in its own folder, or photos
+// already attached to the profile being edited. Anything else (another
+// account's folder, an external URL, or a malformed value) is rejected before
+// the profile is saved. Staff roles are not checked here.
+function assertOwnedImageReferences({urls, ownerId, allowedUrls = []}) {
+  if (urls === undefined || urls === null) {
+    return [];
+  }
+
+  if (!Array.isArray(urls)) {
+    throw imageOwnershipError();
+  }
+
+  const list = urls;
+  const allowed = new Set(
+    (Array.isArray(allowedUrls) ? allowedUrls : []).map(String),
+  );
+  const ownFolder = `${PROFILE_IMAGE_FOLDER}/${String(ownerId)}/`;
+
+  for (const url of list) {
+    if (typeof url !== 'string') {
+      throw imageOwnershipError();
+    }
+
+    if (allowed.has(url)) {
+      continue;
+    }
+
+    const path = storagePathFromUrl(url);
+
+    if (!path || !path.startsWith(ownFolder) || path.includes('..')) {
+      throw imageOwnershipError();
+    }
+  }
+
+  return list;
+}
+
+function imageOwnershipError() {
+  const error = new Error('An image does not belong to this account');
+  error.status = 403;
+  error.code = 'image_not_owned';
+  return error;
+}
+
 module.exports = {
   PROFILE_IMAGE_FOLDER,
   storagePathFromUrl,
   deleteOrphanedProfileImages,
+  assertOwnedImageReferences,
 };

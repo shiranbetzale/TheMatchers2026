@@ -130,7 +130,7 @@ describe('candidate auth service', () => {
         }),
       };
       mockedPost.mockResolvedValueOnce({
-        data: {token: 'session', user: {id: 'u1'}, nextScreen: 'Wizard'},
+        data: {token: 'session', user: {id: 'u1'}, nextScreen: 'ChildrenScreen'},
       });
 
       const result = await verifyCandidateCode({
@@ -149,7 +149,7 @@ describe('candidate auth service', () => {
         },
         expect.any(Object),
       );
-      expect(result.nextScreen).toBe('Wizard');
+      expect(result.nextScreen).toBe('ChildrenScreen');
     });
   });
 });

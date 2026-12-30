@@ -29,13 +29,17 @@ async function requireActiveMatchmaker(matchmakerPhone) {
 function buildCandidateSession(matchmaker, phone, matchmakerPhone) {
   return {
     user: {
-      id: matchmaker.id || matchmaker._id,
+      // The candidate account, as the auth middleware resolves it. The
+      // matchmaker is named separately so a candidate session never reads as
+      // the matchmaker's own account.
+      id: `candidate-${String(phone).replace(/\D/g, '')}`,
       phone,
       role: 'user',
       matchmakerPhone,
+      matchmakerId: String(matchmaker.id || matchmaker._id),
     },
     token: createCandidateToken(matchmaker, phone),
-    nextScreen: 'Wizard',
+    nextScreen: 'ChildrenScreen',
   };
 }
 

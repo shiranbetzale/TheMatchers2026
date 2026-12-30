@@ -7,6 +7,7 @@ const updateRoute = require('./updateRoute');
 const archiveRoute = require('./archiveRoute');
 const unarchiveRoute = require('./unarchiveRoute');
 const deleteRoute = require('./deleteRoute');
+const ownerRoute = require('./ownerRoute');
 
 const router = express.Router();
 
@@ -17,5 +18,6 @@ updateRoute(router);
 archiveRoute(router);
 unarchiveRoute(router);
 deleteRoute(router);
+ownerRoute(router);
 
 module.exports = router;

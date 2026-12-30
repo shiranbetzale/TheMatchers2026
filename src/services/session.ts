@@ -6,6 +6,9 @@ const SESSION_ROLE_KEY = 'sessionRole';
 const SESSION_PHONE_KEY = 'sessionPhone';
 const SESSION_NAME_KEY = 'sessionName';
 const SESSION_EMAIL_KEY = 'sessionEmail';
+// Set once the candidate commitment is accepted. A new login clears it, so the
+// commitment is shown once after each login, not on every wizard visit.
+const COMMITMENT_ACCEPTED_KEY = 'candidateCommitmentAcceptedAt';
 const SESSION_USER_ID_KEY = 'sessionUserId';
 const SESSION_DURATION_DAYS = 30;
 const SESSION_DURATION_MS = SESSION_DURATION_DAYS * 24 * 60 * 60 * 1000;
@@ -17,6 +20,7 @@ const SESSION_KEYS = [
   SESSION_NAME_KEY,
   SESSION_EMAIL_KEY,
   SESSION_USER_ID_KEY,
+  COMMITMENT_ACCEPTED_KEY,
   API_TOKEN_KEY,
 ];
 
@@ -48,6 +52,7 @@ export const saveSession = async (
   const expiresAt = Date.now() + SESSION_DURATION_MS;
   await AsyncStorage.setItem(SESSION_EXPIRES_AT_KEY, String(expiresAt));
   await AsyncStorage.setItem(SESSION_ROLE_KEY, role);
+  await AsyncStorage.removeItem(COMMITMENT_ACCEPTED_KEY);
 
   await Promise.all([
     user?.id
@@ -74,6 +79,13 @@ export const clearSession = async () => {
     ),
   );
   notifySessionChanged();
+};
+
+export const hasAcceptedCommitment = async () =>
+  (await AsyncStorage.getItem(COMMITMENT_ACCEPTED_KEY)) !== null;
+
+export const saveCommitmentAccepted = async () => {
+  await AsyncStorage.setItem(COMMITMENT_ACCEPTED_KEY, String(Date.now()));
 };
 
 export const isSessionValid = async () => {

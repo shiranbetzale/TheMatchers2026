@@ -33,7 +33,7 @@ function validateProfilePayload(payload) {
   }
 }
 
-// A profile created by a parent account (role "user") records that account in
+// A profile created by an account holder (role "user") records that account in
 // ownerUserId. Profiles created by matchmakers have no owner.
 function isOwnedBy(user, profile) {
   return (
@@ -70,12 +70,69 @@ function assertProfileAccess(user, profile) {
   }
 }
 
+// Two profiles may be linked as partners, and changed together, only when the
+// acting user may manage both. An account holder may pair only children it owns. Staff
+// pair any two profiles they can access, whatever their owners, because a match
+// can join an account holder's child with a matchmaker's candidate.
+function canManageMatchPair(user, profile, partner) {
+  if (!user || !profile || !partner) {
+    return false;
+  }
+
+  if (String(profile.id) === String(partner.id)) {
+    return false;
+  }
+
+  if (user.role === 'user') {
+    return isOwnedBy(user, profile) && isOwnedBy(user, partner);
+  }
+
+  return canAccessProfile(user, profile) && canAccessProfile(user, partner);
+}
+
+// Resolves an explicitly requested partner id. The partner must exist, differ
+// from the profile, and be manageable by the acting user.
+function assertCanLinkPartner(user, profile, partner) {
+  if (!partner) {
+    const error = new Error('Partner profile not found');
+    error.status = 404;
+    error.code = 'partner_not_found';
+    throw error;
+  }
+
+  if (String(profile.id) === String(partner.id)) {
+    const error = new Error('A profile cannot be its own partner');
+    error.status = 400;
+    error.code = 'invalid_partner';
+    throw error;
+  }
+
+  if (!canManageMatchPair(user, profile, partner)) {
+    const error = new Error('Partner profile is not accessible to this account');
+    error.status = 403;
+    error.code = 'partner_forbidden';
+    throw error;
+  }
+
+  return partner;
+}
+
+function createAccessError(message, code, status) {
+  const error = new Error(message);
+  error.status = status;
+  error.code = code;
+  return error;
+}
+
 module.exports = {
+  createAccessError,
   logDev,
   normalizeName,
   getProfileName,
   validateProfilePayload,
   canAccessProfile,
   assertProfileAccess,
+  assertCanLinkPartner,
+  canManageMatchPair,
   isOwnedBy,
 };
