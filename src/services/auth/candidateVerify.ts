@@ -1,10 +1,10 @@
 import {FirebaseAuthTypes} from '@react-native-firebase/auth';
 import api, {setApiAuthToken} from '../api';
-import {AUTH_REQUEST_TIMEOUT_MS, isE2ECandidate, isStoreReviewCandidate} from './constants';
-import {createE2ECandidateResponse} from './candidateE2E';
-import {verifyCandidateFallbackCode} from './candidateCodeEndpoints';
+import {AUTH_REQUEST_TIMEOUT_MS} from './constants';
 import {CandidateVerifyResponse} from './types';
 
+// Confirms the SMS code with Firebase, then exchanges the Firebase ID token
+// for a backend session. The backend checks that the token's phone matches.
 export const verifyCandidateCode = async ({
   confirmation,
   phone,
@@ -22,20 +22,6 @@ export const verifyCandidateCode = async ({
     const error = new Error('Firebase phone verification failed');
     (error as Error & {code?: string}).code = 'auth/invalid-verification-code';
     throw error;
-  }
-
-  if (isE2ECandidate(phone, matchmakerPhone)) {
-    const response = createE2ECandidateResponse(phone, matchmakerPhone);
-    await setApiAuthToken(response.token);
-    return response;
-  }
-
-  if (isStoreReviewCandidate(phone, matchmakerPhone)) {
-    return verifyCandidateFallbackCode({
-      phone,
-      matchmakerPhone,
-      code,
-    });
   }
 
   const firebaseIdToken = await credential.user.getIdToken(true);

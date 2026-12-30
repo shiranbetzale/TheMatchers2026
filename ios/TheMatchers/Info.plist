@@ -30,6 +30,7 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>$(GOOGLE_REVERSED_CLIENT_ID)</string>
+				<string>$(FIREBASE_AUTH_URL_SCHEME)</string>
 			</array>
 		</dict>
 	</array>

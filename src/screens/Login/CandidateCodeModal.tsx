@@ -11,7 +11,9 @@ import {styles} from './Login.style';
 type CandidateCodeModalProps = {
   visible: boolean;
   code: string;
-  isFallbackCode: boolean;
+  // Translation key of a send error (SMS could not be sent), or ''.
+  sendErrorKey: string;
+  canConfirm: boolean;
   resendCooldown: number;
   isSubmitting: boolean;
   isRTL: boolean;
@@ -25,7 +27,8 @@ type CandidateCodeModalProps = {
 const CandidateCodeModal = ({
   visible,
   code,
-  isFallbackCode,
+  sendErrorKey,
+  canConfirm,
   resendCooldown,
   isSubmitting,
   isRTL,
@@ -50,9 +53,7 @@ const CandidateCodeModal = ({
         </View>
 
         <CustomText
-          text={
-            isFallbackCode ? 'candidateFallbackCodeSubtitle' : 'candidateCodeSubtitle'
-          }
+          text={sendErrorKey || 'candidateCodeSubtitle'}
           customStyle={[
             styles.codeModalSubtitle,
             isRTL ? styles.textRight : styles.textLeft,
@@ -71,22 +72,20 @@ const CandidateCodeModal = ({
           />
         </View>
 
-        {!isFallbackCode && (
-          <View style={styles.verificationAlternatives}>
-            <CustomButton
-              variant="ghost"
-              text={
-                resendCooldown > 0
-                  ? `${t('resendSms')} (${resendCooldown})`
-                  : t('resendSms')
-              }
-              onPress={onResendCode}
-              isDisabled={isSubmitting || resendCooldown > 0}
-              customStyle={styles.resendButton}
-              customTextStyle={styles.resendButtonText}
-            />
-          </View>
-        )}
+        <View style={styles.verificationAlternatives}>
+          <CustomButton
+            variant="ghost"
+            text={
+              resendCooldown > 0
+                ? `${t('resendSms')} (${resendCooldown})`
+                : t('resendSms')
+            }
+            onPress={onResendCode}
+            isDisabled={isSubmitting || resendCooldown > 0}
+            customStyle={styles.resendButton}
+            customTextStyle={styles.resendButtonText}
+          />
+        </View>
 
         <View
           style={[styles.codeModalActions, isRTL ? styles.rowReverse : styles.row]}>
@@ -101,7 +100,7 @@ const CandidateCodeModal = ({
           <CustomButton
             text="confirm"
             onPress={onVerifyCode}
-            isDisabled={isSubmitting}
+            isDisabled={isSubmitting || !canConfirm}
             customStyle={styles.codeConfirmButton}
             customTextStyle={styles.codeConfirmButtonText}
           />

@@ -2,15 +2,11 @@ import {AxiosError} from 'axios';
 import {CommonActions} from '@react-navigation/native';
 import {useLanguage} from '../../utils/LanguageProvider';
 import {useMessage} from '../../utils/MessageProvider';
-import {
-  sendCandidateCode,
-  verifyCandidateCode,
-  verifyCandidateFallbackCode,
-} from '../../services/auth';
+import {sendCandidateCode, verifyCandidateCode} from '../../services/auth';
 import {saveSession} from '../../services/session';
 import {registerForPushNotifications} from '../../services/pushNotifications';
 import {startLoading, stopLoading} from '../../services/api.loader';
-import {getFirebasePhoneErrorKey, getFirebasePhoneFallbackMessage} from './Login.helpers';
+import {getFirebasePhoneErrorKey, getVerificationErrorKey} from './Login.helpers';
 import {useLoginState} from './useLoginState';
 
 type UseCandidateVerificationArgs = ReturnType<typeof useLoginState>;
@@ -30,14 +26,15 @@ export const useCandidateVerification = (state: UseCandidateVerificationArgs) =>
     setCandidateCodeModalVisible,
     pendingCandidatePhone,
     pendingMatchmakerPhone,
-    isCandidateFallbackCode,
-    setIsCandidateFallbackCode,
+    setCandidateSendErrorKey,
     resendCooldown,
     setResendCooldown,
     candidateConfirmation,
     setCandidateConfirmation,
   } = state;
 
+  // Sending failures stay inside the modal (as a translation key) so the user
+  // can retry without losing the typed phone numbers.
   const handleResendCandidateCode = async () => {
     if (isSubmitting || resendCooldown > 0) {
       return;
@@ -46,6 +43,7 @@ export const useCandidateVerification = (state: UseCandidateVerificationArgs) =>
     try {
       setIsSubmitting(true);
       startLoading();
+
       const confirmation = await sendCandidateCode(
         pendingCandidatePhone,
         pendingMatchmakerPhone,
@@ -53,15 +51,11 @@ export const useCandidateVerification = (state: UseCandidateVerificationArgs) =>
 
       setCandidateConfirmation(confirmation);
       setCandidateCode('');
+      setCandidateSendErrorKey('');
       setResendCooldown(30);
       showMessage({type: 'success', message: t('candidateCodeResent')});
     } catch (error) {
-      const firebaseErrorKey = getFirebasePhoneErrorKey(error);
-
-      showMessage({
-        type: 'error',
-        message: t(firebaseErrorKey || 'firebasePhoneAuthUnknownError'),
-      });
+      setCandidateSendErrorKey(getVerificationErrorKey(error));
     } finally {
       setIsSubmitting(false);
       stopLoading();
@@ -93,13 +87,7 @@ export const useCandidateVerification = (state: UseCandidateVerificationArgs) =>
             matchmakerPhone: cleanMatchmakerPhone,
             code: cleanCode,
           })
-        : isCandidateFallbackCode
-          ? await verifyCandidateFallbackCode({
-              phone: cleanCandidatePhone,
-              matchmakerPhone: cleanMatchmakerPhone,
-              code: cleanCode,
-            })
-          : null;
+        : null;
 
       if (!candidateAuth) {
         showMessage({
@@ -120,7 +108,7 @@ export const useCandidateVerification = (state: UseCandidateVerificationArgs) =>
       setMatchmakerCode('');
       setCandidateCode('');
       setCandidateConfirmation(null);
-      setIsCandidateFallbackCode(false);
+      setCandidateSendErrorKey('');
       setResendCooldown(0);
       setCandidateCodeModalVisible(false);
 
@@ -143,10 +131,9 @@ export const useCandidateVerification = (state: UseCandidateVerificationArgs) =>
     } catch (err) {
       const error = err as AxiosError<{message?: string}>;
       const firebaseErrorKey = getFirebasePhoneErrorKey(err);
-      const firebaseFallbackMessage = getFirebasePhoneFallbackMessage(err);
 
       if (__DEV__) {
-        console.warn('Candidate verification failed', error);
+        console.warn('Candidate verification failed', error.response?.status);
       }
 
       if (firebaseErrorKey) {
@@ -160,11 +147,7 @@ export const useCandidateVerification = (state: UseCandidateVerificationArgs) =>
       } else if (error.request) {
         showMessage({type: 'error', message: t('errorNoResponse')});
       } else {
-        showMessage({
-          type: 'error',
-          message:
-            firebaseFallbackMessage || t('firebasePhoneAuthUnknownError'),
-        });
+        showMessage({type: 'error', message: t('firebasePhoneAuthUnknownError')});
       }
     } finally {
       setIsSubmitting(false);
@@ -176,7 +159,7 @@ export const useCandidateVerification = (state: UseCandidateVerificationArgs) =>
     setCandidateCodeModalVisible(false);
     setCandidateCode('');
     setCandidateConfirmation(null);
-    setIsCandidateFallbackCode(false);
+    setCandidateSendErrorKey('');
     setResendCooldown(0);
   };
 

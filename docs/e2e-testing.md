@@ -1,16 +1,20 @@
 # Detox E2E testing
 
-The project includes Detox tests for Android and iOS. They cover application launch, reload/background recovery, matchmaker login, candidate SMS verification, candidate voice verification, validation failures, and session restoration.
+The project includes Detox tests for Android and iOS. They cover application launch, reload/background recovery, matchmaker login, candidate SMS verification, validation failures, and session restoration.
 
 ## Safety
 
-The E2E credentials below work only in React Native debug builds because the implementation is guarded by `__DEV__`. They do not call Firebase, Twilio, or the backend and are not available in release/App Store/Google Play builds.
+The matchmaker E2E login works only in React Native debug builds because the implementation is guarded by `__DEV__`. It does not call the backend and is not available in release/App Store/Google Play builds.
 
 - Matchmaker phone: `0500000001`
 - Matchmaker password: `e2e-matchmaker`
-- Candidate phone: `0500000002`
-- Matchmaker phone for candidate flow: `0500000001`
-- Candidate verification code: `123456`
+
+Candidate SMS verification goes through Firebase like production. Register the candidate number as a Firebase **test phone number** in the QA project (Authentication > Sign-in method > Phone > phone numbers for testing) and export its fixed code for the run:
+
+- Candidate phone: `0500000002` (matchmaker phone for the candidate flow: `0500000001`)
+- `E2E_CANDIDATE_TEST_CODE=<the test code configured in the Firebase console>`
+
+No code is stored in the repository, and the app never accepts a hardcoded OTP. Production must not use test numbers.
 
 ## Stable test IDs
 

@@ -110,3 +110,28 @@ export const showCandidateAuthError = (
     });
   }
 };
+
+// Maps a failed SMS send to a translation key for the verification modal.
+// Firebase errors the candidate can act on (wait, check connection). Other
+// Firebase errors are developer-facing setup problems, so they get a generic message.
+const USER_ACTIONABLE_SEND_KEYS = [
+  'firebasePhoneAuthQuotaExceeded',
+  'noInternetConnection',
+  'candidateCodeExpired',
+];
+
+export const getVerificationErrorKey = (error: unknown) => {
+  const axiosError = error as AxiosError;
+
+  if (axiosError?.response?.status === 404) return 'matchmakerNotFound';
+  if (axiosError?.response) return 'errorServer';
+  if (axiosError?.request) return 'errorNoResponse';
+
+  const firebaseErrorKey = getFirebasePhoneErrorKey(error);
+
+  if (firebaseErrorKey && USER_ACTIONABLE_SEND_KEYS.includes(firebaseErrorKey)) {
+    return firebaseErrorKey;
+  }
+
+  return 'candidateSmsFailed';
+};

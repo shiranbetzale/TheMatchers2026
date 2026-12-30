@@ -33,7 +33,8 @@ const Login = () => {
     candidateCode,
     setCandidateCode,
     candidateCodeModalVisible,
-    isCandidateFallbackCode,
+    candidateSendErrorKey,
+    candidateConfirmation,
     resendCooldown,
     tabs,
     activeTab,
@@ -42,8 +43,11 @@ const Login = () => {
   } = state;
 
   const {handleLoginApp} = useLoginSubmit(state);
-  const {handleResendCandidateCode, handleVerifyCandidateCode, closeCandidateCodeModal} =
-    useCandidateVerification(state);
+  const {
+    handleResendCandidateCode,
+    handleVerifyCandidateCode,
+    closeCandidateCodeModal,
+  } = useCandidateVerification(state);
 
   return (
     <>
@@ -142,7 +146,8 @@ const Login = () => {
         languageVisible={langModalVisible}
         codeVisible={candidateCodeModalVisible}
         code={candidateCode}
-        isFallbackCode={isCandidateFallbackCode}
+        sendErrorKey={candidateSendErrorKey}
+        canConfirm={Boolean(candidateConfirmation)}
         resendCooldown={resendCooldown}
         isSubmitting={isSubmitting}
         onCloseLanguage={() => setLangModalVisible(false)}

@@ -8,7 +8,8 @@ type LoginModalsProps = {
   languageVisible: boolean;
   codeVisible: boolean;
   code: string;
-  isFallbackCode: boolean;
+  sendErrorKey: string;
+  canConfirm: boolean;
   resendCooldown: number;
   isSubmitting: boolean;
   onCloseLanguage: () => void;
@@ -22,7 +23,8 @@ const LoginModals = ({
   languageVisible,
   codeVisible,
   code,
-  isFallbackCode,
+  sendErrorKey,
+  canConfirm,
   resendCooldown,
   isSubmitting,
   onCloseLanguage,
@@ -46,7 +48,8 @@ const LoginModals = ({
       <CandidateCodeModal
         visible={codeVisible}
         code={code}
-        isFallbackCode={isFallbackCode}
+        sendErrorKey={sendErrorKey}
+        canConfirm={canConfirm}
         resendCooldown={resendCooldown}
         isSubmitting={isSubmitting}
         isRTL={isRTL}

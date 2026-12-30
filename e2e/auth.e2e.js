@@ -1,7 +1,18 @@
 const MATCHMAKER_PHONE = '0500000001';
 const MATCHMAKER_PASSWORD = 'e2e-matchmaker';
 const CANDIDATE_PHONE = '0500000002';
-const CANDIDATE_CODE = '123456';
+// Firebase test phone number for CANDIDATE_PHONE in the QA project (Authentication
+// > Phone > test phone numbers). Its fixed test code is supplied per run, not stored here.
+const CANDIDATE_CODE = process.env.E2E_CANDIDATE_TEST_CODE || '';
+
+function requireCandidateTestCode() {
+  if (!CANDIDATE_CODE) {
+    throw new Error(
+      'Set E2E_CANDIDATE_TEST_CODE to the QA Firebase test code for the candidate test number',
+    );
+  }
+  return CANDIDATE_CODE;
+}
 
 async function openLogin({deleteAppData = true} = {}) {
   await device.launchApp({
@@ -86,16 +97,16 @@ describe('authentication E2E', () => {
       .withTimeout(10000);
   });
 
-  it('switches to candidate mode and exposes SMS and voice controls', async () => {
+  it('switches to candidate mode and shows the SMS form', async () => {
     await selectCandidateMode();
 
     await expect(element(by.id('input-phoneNumber'))).toBeVisible();
     await expect(element(by.id('input-matchmakerCode'))).toBeVisible();
-    await expect(element(by.id('button-candidateVoiceCall'))).toBeVisible();
     await expect(element(by.id('button-login'))).toBeVisible();
   });
 
-  it('completes candidate SMS verification without sending a real SMS', async () => {
+  it('completes candidate SMS verification with a Firebase test number', async () => {
+    const candidateCode = requireCandidateTestCode();
     await selectCandidateMode();
     await element(by.id('input-phoneNumber')).replaceText(CANDIDATE_PHONE);
     await element(by.id('input-matchmakerCode')).replaceText(MATCHMAKER_PHONE);
@@ -105,7 +116,7 @@ describe('authentication E2E', () => {
       .toBeVisible()
       .withTimeout(10000);
     await element(by.id('input-candidateCodePlaceholder')).replaceText(
-      CANDIDATE_CODE,
+      candidateCode,
     );
     await element(by.id('button-confirm')).tap();
 
@@ -129,24 +140,5 @@ describe('authentication E2E', () => {
     await expect(
       element(by.id('input-candidateCodePlaceholder')),
     ).toBeVisible();
-  });
-
-  it('completes candidate voice verification without placing a real call', async () => {
-    await selectCandidateMode();
-    await element(by.id('input-phoneNumber')).replaceText(CANDIDATE_PHONE);
-    await element(by.id('input-matchmakerCode')).replaceText(MATCHMAKER_PHONE);
-    await element(by.id('button-candidateVoiceCall')).tap();
-
-    await waitFor(element(by.id('input-candidateCodePlaceholder')))
-      .toBeVisible()
-      .withTimeout(10000);
-    await element(by.id('input-candidateCodePlaceholder')).replaceText(
-      CANDIDATE_CODE,
-    );
-    await element(by.id('button-confirm')).tap();
-
-    await waitFor(element(by.id('input-phoneNumber')))
-      .not.toBeVisible()
-      .withTimeout(10000);
   });
 });

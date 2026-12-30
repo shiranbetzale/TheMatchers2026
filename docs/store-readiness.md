@@ -70,7 +70,7 @@ Expected Play Data Safety categories:
 Provide reviewer credentials and explain the roles:
 
 - Store review matchmaker/admin: `0500000099` / `123456`.
-- Store review candidate: phone `0500000099`, matchmaker phone `0500000099`, verification code `123456`.
+- Store review candidate: phone `0500000099`, matchmaker phone `0500000099`. The candidate signs in through Firebase phone auth, so the number must be registered as a Firebase test phone number in the production project (Authentication > Sign-in method > Phone > phone numbers for testing) with a fixed code. Enter that code in the App Store Connect review notes. Without this registration, reviewers cannot complete the candidate login.
 - Admin: can manage users, cards, logs, statistics, contact requests.
 - Matchmaker: can manage assigned cards and matches.
 - Candidate/user: can complete a profile flow after phone verification.

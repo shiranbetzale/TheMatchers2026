@@ -23,7 +23,8 @@ export const useLoginState = () => {
     useState(false);
   const [pendingCandidatePhone, setPendingCandidatePhone] = useState('');
   const [pendingMatchmakerPhone, setPendingMatchmakerPhone] = useState('');
-  const [isCandidateFallbackCode, setIsCandidateFallbackCode] = useState(false);
+  // Translation key of the error shown inside the verification modal, if any.
+  const [candidateSendErrorKey, setCandidateSendErrorKey] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
   const [candidateConfirmation, setCandidateConfirmation] =
     useState<FirebaseAuthTypes.ConfirmationResult | null>(null);
@@ -135,8 +136,8 @@ export const useLoginState = () => {
     setPendingCandidatePhone,
     pendingMatchmakerPhone,
     setPendingMatchmakerPhone,
-    isCandidateFallbackCode,
-    setIsCandidateFallbackCode,
+    candidateSendErrorKey,
+    setCandidateSendErrorKey,
     resendCooldown,
     setResendCooldown,
     candidateConfirmation,

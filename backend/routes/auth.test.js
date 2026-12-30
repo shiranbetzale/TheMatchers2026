@@ -11,9 +11,6 @@ const app = createTestApp('/auth', authRouter);
 beforeEach(() => {
   resetFakeFirestore();
   jest.clearAllMocks();
-  delete process.env.STORE_REVIEW_PHONE;
-  delete process.env.STORE_REVIEW_CANDIDATE_PHONE;
-  delete process.env.STORE_REVIEW_CANDIDATE_CODE;
 });
 
 async function createMatchmaker(overrides = {}) {
@@ -144,8 +141,8 @@ describe('POST /auth/candidate/send-code', () => {
   });
 });
 
-describe('POST /auth/candidate/verify-code', () => {
-  test('accepts the candidate code when it matches the matchmaker phone', async () => {
+describe('removed candidate bypass routes', () => {
+  test('POST /auth/candidate/verify-code no longer exists', async () => {
     await createMatchmaker();
 
     const response = await request(app).post('/auth/candidate/verify-code').send({
@@ -154,37 +151,25 @@ describe('POST /auth/candidate/verify-code', () => {
       code: '0500000001',
     });
 
-    expect(response.status).toBe(200);
-    expect(response.body).toMatchObject({nextScreen: 'Wizard'});
-    const decoded = jwt.decode(response.body.token);
-    expect(decoded).toMatchObject({role: 'user', matchmakerPhone: '0500000001'});
+    expect(response.status).toBe(404);
   });
+});
 
-  test('rejects a wrong verification code', async () => {
+describe('candidate send-code logging', () => {
+  test('does not log phone numbers or matchmaker details on the precheck', async () => {
     await createMatchmaker();
+    const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
 
-    const response = await request(app).post('/auth/candidate/verify-code').send({
+    await request(app).post('/auth/candidate/send-code').send({
       phone: '0500000010',
       matchmakerPhone: '0500000001',
-      code: '0000000000',
     });
 
-    expect(response.status).toBe(401);
-  });
-
-  test('accepts the store-review bypass code even when it does not match the matchmaker phone', async () => {
-    process.env.STORE_REVIEW_PHONE = '0500000099';
-    process.env.STORE_REVIEW_CANDIDATE_PHONE = '0500000099';
-    process.env.STORE_REVIEW_CANDIDATE_CODE = '123456';
-    await createMatchmaker({phone: '0500000099'});
-
-    const response = await request(app).post('/auth/candidate/verify-code').send({
-      phone: '0500000099',
-      matchmakerPhone: '0500000099',
-      code: '123456',
-    });
-
-    expect(response.status).toBe(200);
+    const logged = JSON.stringify([...logSpy.mock.calls, ...warnSpy.mock.calls]);
+    expect(logged).not.toMatch(/0500000010|0500000001/);
+    logSpy.mockRestore();
+    warnSpy.mockRestore();
   });
 });
 
@@ -226,6 +211,7 @@ describe('POST /auth/candidate/verify-firebase', () => {
 
   test('rejects an invalid firebase token', async () => {
     await createMatchmaker();
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
     fakeAdminAuth.verifyIdToken.mockRejectedValueOnce(new Error('bad token'));
 
     const response = await request(app)
@@ -237,5 +223,7 @@ describe('POST /auth/candidate/verify-firebase', () => {
       });
 
     expect(response.status).toBe(401);
+    expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('garbage');
+    warnSpy.mockRestore();
   });
 });
