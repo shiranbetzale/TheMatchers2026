@@ -93,6 +93,23 @@ export const generalPreferenceFields: FormField[] = [
     ],
     collapseTitle: 'generalDetails',
   },
+  // Placed directly under the status field. Shown for widowed or divorced
+  // partners (with or without children).
+  {
+    id: 'matchCountOfChildren',
+    text: 'maxChildren',
+    fieldType: 'range',
+    minRange: 0,
+    maxRange: 10,
+    step: 1,
+    condition: [
+      {fieldId: 'matchStatus', value: '2'},
+      {fieldId: 'matchStatus', value: '3'},
+      {fieldId: 'matchStatus', value: '4'},
+      {fieldId: 'matchStatus', value: '5'},
+    ],
+    collapseTitle: 'generalDetails',
+  },
   {
     id: 'matchIsWantSmoker',
     text: 'openToSmokerQuestion',

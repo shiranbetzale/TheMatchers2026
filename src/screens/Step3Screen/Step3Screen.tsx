@@ -5,6 +5,10 @@ import {UploadedPicture} from '../../components/UploadPictures/UploadPictures.ty
 import {WizardStepComponentProps} from '../../components/Wizard/Wizard.type';
 import {styles} from './Step3Screen.style';
 
+// '-1' means no picture is chosen for sharing. It is stored as a value (not an
+// empty string) so the payload keeps it and an earlier choice is cleared.
+const NO_SELECTION = -1;
+
 const parseImages = (value?: string): UploadedPicture[] => {
   if (!value) {
     return [];
@@ -35,8 +39,13 @@ const parseImages = (value?: string): UploadedPicture[] => {
 };
 
 const Step3Screen = (props: WizardStepComponentProps) => {
-  const {values, onChange, headerAction} = props;
+  const {values, onChangeMany, headerAction} = props;
   const images = parseImages(values.images);
+  const storedIndex = Number.parseInt(String(values.mainImageIndex ?? ''), 10);
+  const selectedIndex =
+    Number.isInteger(storedIndex) && storedIndex < images.length
+      ? storedIndex
+      : NO_SELECTION;
 
   return (
     <View style={styles.container}>
@@ -45,7 +54,20 @@ const Step3Screen = (props: WizardStepComponentProps) => {
       ) : null}
       <UploadPictures
         images={images}
-        onChange={nextImages => onChange('images', JSON.stringify(nextImages))}
+        selectedIndex={selectedIndex}
+        onSelect={index => onChangeMany({mainImageIndex: String(index)})}
+        onChange={nextImages => {
+          // Keep the choice on the same picture when others are added or removed.
+          const previous = selectedIndex >= 0 ? images[selectedIndex] : undefined;
+          const nextIndex = previous
+            ? nextImages.findIndex(image => image.uri === previous.uri)
+            : NO_SELECTION;
+
+          onChangeMany({
+            images: JSON.stringify(nextImages),
+            mainImageIndex: String(nextIndex),
+          });
+        }}
       />
     </View>
   );

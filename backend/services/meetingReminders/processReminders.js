@@ -1,5 +1,5 @@
 const Profile = require('../../models/Profile');
-const {HOUR_MS, DAY_MS} = require('./constants');
+const {TWO_HOURS_MS} = require('./constants');
 const {getMeetingDateTime, getReminderMeetingKey} = require('./meetingTime');
 const {sendReminder} = require('./sendReminder');
 
@@ -33,12 +33,13 @@ async function processMeetingReminders() {
 
       const diffMs = meetingDateTime.getTime() - now;
 
-      if (diffMs <= 0 || diffMs > DAY_MS) {
+      if (diffMs <= 0 || diffMs > TWO_HOURS_MS) {
         continue;
       }
 
       const meetingKey = getReminderMeetingKey(meetingDateTime);
-      const reminderType = diffMs <= HOUR_MS ? 'hour' : 'day';
+      // Only one reminder per meeting: two hours before it starts.
+      const reminderType = 'hour';
       const partner = profile.partnerProfileId
         ? profilesById.get(String(profile.partnerProfileId))
         : null;

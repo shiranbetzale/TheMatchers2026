@@ -10,7 +10,7 @@ import {useUploadPicturesState} from './useUploadPicturesState';
 import UploadPicturesGrid from './UploadPicturesGrid';
 
 const UploadPictures = (props: UploadPicturesType) => {
-  const {images, maxImages = 2, onChange} = props;
+  const {images, maxImages = 2, onChange, selectedIndex, onSelect} = props;
   const {t} = useLanguage();
 
   const {
@@ -52,7 +52,13 @@ const UploadPictures = (props: UploadPicturesType) => {
           setIsPreviewVisible(true);
         }}
         onRemove={removeImage}
+        selectedIndex={selectedIndex}
+        onSelect={onSelect}
       />
+
+      {onSelect && images.length ? (
+        <CustomText text="defaultImageHint" customStyle={styles.hint} />
+      ) : null}
 
       {error ? (
         <CustomText text={error} customStyle={styles.errorText} />

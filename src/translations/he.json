@@ -587,5 +587,9 @@
   "editMeeting": "עריכת פגישה",
   "of": "מתוך",
   "previewImage": "תצוגת תמונה",
-  "removeImage": "הסרת תמונה"
+  "removeImage": "הסרת תמונה",
+  "selectForShare": "בחירה לשיתוף",
+  "defaultImageLabel": "ברירת מחדל",
+  "setAsDefaultImage": "קביעה כברירת מחדל",
+  "defaultImageHint": "התמונה המסומנת בV היא ברירת המחדל, והיא תוצג בכרטיס המשודך"
 }

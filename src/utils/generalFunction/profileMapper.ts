@@ -10,6 +10,12 @@ import {
   getProfileCardStatus,
 } from './profileStatus';
 
+const parseMainImageIndex = (value: unknown) => {
+  const index = Number.parseInt(String(value ?? ''), 10);
+
+  return Number.isInteger(index) && index >= 0 ? index : undefined;
+};
+
 export const mapProfileToCard = (profile: BackendProfile): MatchCardType => {
   const relationshipStatus = getRelationshipStatus(profile);
   const normalizedImages = normalizeImages(profile.images);
@@ -29,6 +35,7 @@ export const mapProfileToCard = (profile: BackendProfile): MatchCardType => {
     images: normalizedImages.length
       ? normalizedImages
       : [getDefaultProfileImage(gender)],
+    mainImageIndex: parseMainImageIndex(profile.mainImageIndex),
     numOfChildren: parsePositiveNumber(profile.countOfChildren),
     gender,
     phone: String(profile.phone || ''),

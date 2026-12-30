@@ -16,6 +16,10 @@ jest.mock('react-native', () => ({
   },
 }));
 
+// The header button pulls in the API client, which needs the full react-native
+// module. This test stubs react-native, and it does not test the header.
+jest.mock('../CalendarHeaderButton/CalendarHeaderButton', () => () => null);
+
 const deviceInfoMock = {
   getSystemName: jest.fn(() => 'iOS'),
   getSystemVersion: jest.fn(() => '17'),

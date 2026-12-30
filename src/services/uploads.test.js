@@ -48,4 +48,18 @@ describe('uploadProfileImages', () => {
     expect(result).toEqual([]);
     expect(api.post).not.toHaveBeenCalled();
   });
+
+  test('keeps the input order when local and remote images are mixed', async () => {
+    api.post.mockResolvedValue({data: {urls: ['https://storage.example.com/new.jpg']}});
+
+    const result = await uploadProfileImages([
+      {uri: 'file:///local/photo.jpg', fileName: 'photo.jpg', type: 'image/png'},
+      'https://example.com/remote.jpg',
+    ]);
+
+    expect(result).toEqual([
+      'https://storage.example.com/new.jpg',
+      'https://example.com/remote.jpg',
+    ]);
+  });
 });

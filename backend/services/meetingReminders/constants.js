@@ -1,9 +1,11 @@
 const REMINDER_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
+const TWO_HOURS_MS = 2 * HOUR_MS;
 const DAY_MS = 24 * HOUR_MS;
 
 module.exports = {
   REMINDER_CHECK_INTERVAL_MS,
   HOUR_MS,
+  TWO_HOURS_MS,
   DAY_MS,
 };

@@ -2,16 +2,32 @@ import React from 'react';
 import CustomCollapse from '../../components/CustomCollapse/CustomCollapse';
 import {WizardStepComponentProps} from '../../components/Wizard/Wizard.type';
 import detailsFormArray from '../../utils/DetailsFormFields';
-import {Option} from '../../utils/FormFields.type';
+import {FormField, Option} from '../../utils/FormFields.type';
 import {getVisibleOptions, isRequiredFormField} from '../../utils/formCompletion';
 import {calculateAge, formatHebrewDate} from '../../utils/generalFunction';
+import {getRestoreStatusOptions} from './restoreStatusOptions';
 import {useStep1DraftSync} from './useStep1DraftSync';
 import {useStep1Sections} from './useStep1Sections';
 
 const Step1Screen = (props: WizardStepComponentProps) => {
-  const {values, fieldErrors, onChange, onChangeMany, headerAction} = props;
+  const {
+    values,
+    fieldErrors,
+    onChange,
+    onChangeMany,
+    headerAction,
+    isRestoring = false,
+  } = props;
 
   useStep1DraftSync({values, onChange, onChangeMany});
+
+  const getStatusOptionsForField = (
+    field: FormField,
+    options: Option[] | undefined,
+  ) =>
+    isRestoring && field.id === 'status' && options
+      ? getRestoreStatusOptions(options, values.countOfChildren)
+      : options;
 
   const {detailsFormArrayFiltered, lockedSectionTitles, handlePress} =
     useStep1Sections({values, onChangeMany});
@@ -24,7 +40,10 @@ const Step1Screen = (props: WizardStepComponentProps) => {
           ...field,
           isRequired: isRequiredFormField(field),
           errorText: fieldErrors[field.id],
-          options: getVisibleOptions(field, values, detailsFormArray),
+          options: getStatusOptionsForField(
+            field,
+            getVisibleOptions(field, values, detailsFormArray),
+          ),
           value: values[field.id] ?? '',
           contextValues: values,
           onChangeText: (value: string) => onChange(field.id, value),

@@ -1,21 +1,37 @@
-const path = require('path');
-require('dotenv').config({path: path.join(__dirname, '..', '.env')});
-const {connectToDatabase} = require('../config/db');
 const User = require('../models/User');
+const {
+  loadScriptEnvironment,
+  connectVerifiedDatabase,
+  runScriptCli,
+} = require('./lib/scriptEnv');
 
 const normalizePhone = value => String(value || '').replace(/\D/g, '');
 
-const reviewer = {
-  fullName: process.env.STORE_REVIEW_FULL_NAME || 'Store Review User',
-  phone: normalizePhone(process.env.STORE_REVIEW_PHONE || '0500000099'),
-  email: (
-    process.env.STORE_REVIEW_EMAIL || 'store-review@thematchers.app'
-  ).toLowerCase(),
-  password: process.env.STORE_REVIEW_PASSWORD || '123456',
-  role: process.env.STORE_REVIEW_ROLE || 'admin',
-};
+// The well-known QA review password is only a default for QA. Production must
+// set STORE_REVIEW_PASSWORD explicitly.
+const QA_DEFAULT_PASSWORD = '123456';
 
-async function seedStoreReviewer() {
+function readReviewerInput(env, appEnv) {
+  let password = env.STORE_REVIEW_PASSWORD;
+
+  if (!password && appEnv === 'qa') {
+    password = QA_DEFAULT_PASSWORD;
+  }
+
+  return {
+    fullName: env.STORE_REVIEW_FULL_NAME || 'Store Review User',
+    phone: normalizePhone(env.STORE_REVIEW_PHONE || '0500000099'),
+    email: (env.STORE_REVIEW_EMAIL || 'store-review@thematchers.app').toLowerCase(),
+    password,
+    role: env.STORE_REVIEW_ROLE || 'admin',
+  };
+}
+
+// Run through `npm run seed:reviewer:qa` or `npm run seed:reviewer:prod` only.
+async function seedStoreReviewer({env = process.env, backendDir} = {}) {
+  const appEnv = loadScriptEnvironment({env, backendDir});
+  const reviewer = readReviewerInput(env, appEnv);
+
   if (!reviewer.fullName || !reviewer.phone || !reviewer.email || !reviewer.password) {
     throw new Error(
       'STORE_REVIEW_FULL_NAME, STORE_REVIEW_PHONE, STORE_REVIEW_EMAIL and STORE_REVIEW_PASSWORD are required',
@@ -26,7 +42,7 @@ async function seedStoreReviewer() {
     throw new Error('STORE_REVIEW_ROLE must be admin or matchmaker');
   }
 
-  await connectToDatabase();
+  await connectVerifiedDatabase(appEnv);
 
   const user = await User.findOne({
     $or: [{phone: reviewer.phone}, {email: reviewer.email}],
@@ -49,10 +65,13 @@ async function seedStoreReviewer() {
 
   await reviewUser.save();
 
-  console.log(`Store review user is ready: ${reviewer.phone}`);
+  console.log(`Store review user is ready in ${appEnv}: ${reviewer.phone}`);
+
+  return {appEnv};
 }
 
-seedStoreReviewer().catch(error => {
-  console.error('Failed to seed store review user', error);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  runScriptCli(() => seedStoreReviewer(), 'Failed to seed store review user');
+}
+
+module.exports = {seedStoreReviewer, readReviewerInput, QA_DEFAULT_PASSWORD};

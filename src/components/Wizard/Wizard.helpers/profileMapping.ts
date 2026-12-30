@@ -36,6 +36,9 @@ export const getWizardValuesFromCard = (
       ...(stringifyProfileImages(card.images)
         ? {images: stringifyProfileImages(card.images)}
         : {}),
+      ...(card.mainImageIndex !== undefined
+        ? {mainImageIndex: String(card.mainImageIndex)}
+        : {}),
     }),
   );
 };
@@ -103,6 +106,10 @@ export const getWizardValuesFromProfile = (
       assignedMatchmaker: String(profile.assignedMatchmaker || ''),
       ...(stringifyProfileImages(profile.images)
         ? {images: stringifyProfileImages(profile.images)}
+        : {}),
+      ...(profile.mainImageIndex !== undefined &&
+      profile.mainImageIndex !== null
+        ? {mainImageIndex: String(profile.mainImageIndex)}
         : {}),
     }),
   );

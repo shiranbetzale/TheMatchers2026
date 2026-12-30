@@ -190,6 +190,7 @@ const WizardContent = ({isMultipleRegistration}: WizardContentProps) => {
         onChange={updateFormValue}
         onChangeMany={updateFormValues}
         headerAction={exitAction}
+        isRestoring={shouldRestoreToAvailable}
       />
     ) : null;
   };

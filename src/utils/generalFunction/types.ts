@@ -14,6 +14,7 @@ export type BackendProfile = Record<string, unknown> & {
   archivedReason?: string;
   countOfChildren?: string | number;
   images?: unknown;
+  mainImageIndex?: unknown;
   meetingStatus?: string;
   meetingTime?: string | number;
   matcherMail?: string;

@@ -32,3 +32,18 @@ module.exports = {
   getMeetingDateTime,
   getReminderMeetingKey,
 };
+
+// Describes the meeting fields a user can change. Two saves with the same
+// snapshot are the same meeting, so an unrelated edit does not re-notify.
+function getMeetingSnapshot(profile) {
+  return [
+    profile.meetingStatus,
+    profile.meetingDate,
+    profile.meetingTime,
+    profile.meetingLocation,
+  ]
+    .map(value => String(value ?? '').trim())
+    .join('|');
+}
+
+module.exports.getMeetingSnapshot = getMeetingSnapshot;

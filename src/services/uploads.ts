@@ -84,5 +84,18 @@ export const uploadProfileImages = async (images: unknown) => {
     ? response.data.urls.map((url: unknown) => String(url)).filter(Boolean)
     : [];
 
-  return [...remoteImages, ...uploadedUrls];
+  // Keep the order of the input so a stored image index still points at the
+  // same picture after upload.
+  let uploadedIndex = 0;
+
+  return images
+    .map(image => {
+      const uri = getImageUri(image).trim();
+
+      if (!uri) return null;
+      if (isRemoteImage(uri)) return uri;
+
+      return uploadedUrls[uploadedIndex++] || null;
+    })
+    .filter((url): url is string => Boolean(url));
 };

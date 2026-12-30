@@ -1,27 +1,35 @@
-const path = require('path');
-require('dotenv').config({path: path.join(__dirname, '..', '.env')});
-const {connectToDatabase} = require('../config/db');
 const DeviceToken = require('../models/DeviceToken');
 const {sendPushNotification} = require('../services/pushNotifications');
+const {
+  loadScriptEnvironment,
+  connectVerifiedDatabase,
+  runScriptCli,
+} = require('./lib/scriptEnv');
 
-const platform = process.argv[2] || 'all';
 const allowedPlatforms = ['all', 'android', 'ios'];
 
-async function sendDemoPush() {
+// Run through `npm run push:demo:qa` or `npm run push:demo:prod` only.
+async function sendDemoPush({
+  platform = 'all',
+  env = process.env,
+  backendDir,
+} = {}) {
+  const appEnv = loadScriptEnvironment({env, backendDir});
+
   if (!allowedPlatforms.includes(platform)) {
     throw new Error('Platform must be one of: all, android, ios');
   }
 
-  await connectToDatabase();
+  await connectVerifiedDatabase(appEnv);
 
   const query = platform === 'all' ? {} : {platform};
   const devices = await DeviceToken.find(query);
 
   const tokens = devices.map(device => device.token).filter(Boolean);
-  
+
   if (!tokens.length) {
-    console.log(`No ${platform} device tokens found`);
-    return;
+    console.log(`No ${platform} device tokens found in ${appEnv}`);
+    return {appEnv, successCount: 0, failureCount: 0};
   }
 
   const response = await sendPushNotification({
@@ -39,24 +47,34 @@ async function sendDemoPush() {
   });
 
   console.log(
-    `Demo push sent to ${tokens.length} ${platform} token(s). success=${response.successCount}, failure=${response.failureCount}`,
+    `Demo push sent in ${appEnv} to ${tokens.length} ${platform} token(s). success=${response.successCount}, failure=${response.failureCount}`,
   );
 
   if (response.failureCount > 0 && response.responses) {
     response.responses.forEach((result, index) => {
       if (!result.success) {
+        // Token values are not logged, only the platform and the error.
         console.log('Push failure detail', {
           platform: devices[index]?.platform,
-          token: tokens[index]?.slice(0, 16),
           code: result.error?.code,
           message: result.error?.message,
         });
       }
     });
   }
+
+  return {
+    appEnv,
+    successCount: response.successCount,
+    failureCount: response.failureCount,
+  };
 }
 
-sendDemoPush().catch(error => {
-  console.error('Failed to send demo push', error);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  runScriptCli(
+    () => sendDemoPush({platform: process.argv[2] || 'all'}),
+    'Failed to send demo push',
+  );
+}
+
+module.exports = {sendDemoPush, allowedPlatforms};

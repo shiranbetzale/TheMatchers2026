@@ -4,6 +4,11 @@ const {assertProfileAccess} = require('./helpers');
 const {enrichProfilesWithMatcher} = require('./enrichment');
 const {resolvePartnerProfile, syncPartnerRelationship, syncPartnerMeeting} = require('./partnerSync');
 const {notifyRelationshipStatusOnce} = require('./notifications');
+const {
+  getMeetingDateTime,
+  getMeetingSnapshot,
+} = require('../../services/meetingReminders/meetingTime');
+const {sendMeetingScheduledNotification} = require('../../services/meetingReminders');
 
 function updateRoute(router) {
   router.put(
@@ -24,6 +29,9 @@ function updateRoute(router) {
           Object.prototype.hasOwnProperty.call(req.body, 'meetingStatus');
         const previousMeetingPartner = hasMeetingUpdate
           ? await resolvePartnerProfile(profile)
+          : null;
+        const previousMeetingSnapshot = hasMeetingUpdate
+          ? getMeetingSnapshot(profile)
           : null;
 
         Object.assign(profile, req.body);
@@ -63,6 +71,21 @@ function updateRoute(router) {
         const syncedMeetingPartner = hasMeetingUpdate
           ? await syncPartnerMeeting(profile, previousMeetingPartner)
           : null;
+
+        const isMeetingScheduledNow =
+          hasMeetingUpdate &&
+          profile.meetingStatus === 'busy' &&
+          getMeetingSnapshot(profile) !== previousMeetingSnapshot &&
+          Boolean(getMeetingDateTime(profile));
+
+        if (isMeetingScheduledNow) {
+          const meetingPartner = await resolvePartnerProfile(profile);
+
+          await sendMeetingScheduledNotification(
+            profile,
+            meetingPartner ? [profile, meetingPartner] : [profile],
+          );
+        }
 
         let notificationResult = null;
 
