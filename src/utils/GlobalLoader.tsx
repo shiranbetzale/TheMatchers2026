@@ -1,7 +1,7 @@
 import React, {useEffect, useRef} from 'react';
-import {Animated, Easing, StyleSheet, View} from 'react-native';
+import {Animated, Easing, View} from 'react-native';
 import {useLoading} from './LoadingProvider';
-import Colors from './Colors';
+import {styles, getPulseStyle} from './GlobalLoader.style';
 import CustomModal from '../components/CustomModal/CustomModal';
 
 export const GlobalLoaderVisual = ({active = true}: {active?: boolean}) => {
@@ -41,7 +41,7 @@ export const GlobalLoaderVisual = ({active = true}: {active?: boolean}) => {
   });
 
   return (
-    <Animated.View style={[styles.glowRing, {transform: [{scale: iconScale}]}]}>
+    <Animated.View style={[styles.glowRing, getPulseStyle(iconScale)]}>
       <View style={styles.iconBackground}>
         <Animated.Image
           source={require('../assets/images/logo.png')}
@@ -73,41 +73,5 @@ const GlobalLoader = () => {
     </CustomModal>
   );
 };
-
-const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.overlaySoft,
-  },
-  glowRing: {
-    width: 100,
-    height: 100,
-    borderRadius: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(197, 155, 69, 0.16)',
-  },
-  iconBackground: {
-    width: 88,
-    height: 88,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.navyDeep,
-    borderWidth: 3,
-    borderColor: Colors.color1,
-    shadowColor: Colors.navyDeep,
-    shadowOffset: {width: 0, height: 10},
-    shadowOpacity: 0.45,
-    shadowRadius: 18,
-    elevation: 10,
-  },
-  icon: {
-    width: 56,
-    height: 56,
-  },
-});
 
 export default GlobalLoader;

@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 import {HomeScreenType} from './HomeScreen.type';
-import {styles} from './HomeScreen.style';
+import {getContentStyle, styles} from './HomeScreen.style';
 
 const HomeScreen = ({
   children,
@@ -18,6 +18,8 @@ const HomeScreen = ({
 }: HomeScreenType) => {
   const contentOpacity = useRef(new Animated.Value(0)).current;
   const contentTranslateY = useRef(new Animated.Value(10)).current;
+
+  const contentStyle = getContentStyle(contentOpacity, contentTranslateY);
 
   useEffect(() => {
     Animated.parallel([
@@ -58,10 +60,7 @@ const HomeScreen = ({
             style={[
               styles.staticContainer,
               styles.staticContent,
-              {
-                opacity: contentOpacity,
-                transform: [{translateY: contentTranslateY}],
-              },
+              contentStyle,
             ]}>
             {children}
           </Animated.View>
@@ -70,16 +69,12 @@ const HomeScreen = ({
             style={styles.scrollContainer}
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
-            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+            keyboardDismissMode={
+              Platform.OS === 'ios' ? 'interactive' : 'on-drag'
+            }
             keyboardShouldPersistTaps="handled"
             automaticallyAdjustKeyboardInsets>
-            <Animated.View
-              style={{
-                opacity: contentOpacity,
-                transform: [{translateY: contentTranslateY}],
-              }}>
-              {children}
-            </Animated.View>
+            <Animated.View style={contentStyle}>{children}</Animated.View>
           </ScrollView>
         )}
       </KeyboardAvoidingView>

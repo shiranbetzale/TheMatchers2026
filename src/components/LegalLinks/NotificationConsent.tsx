@@ -2,8 +2,8 @@ import React from 'react';
 import {Pressable, Text, View} from 'react-native';
 
 import {useLanguage} from '../../utils/LanguageProvider';
-import Colors from '../../utils/Colors';
-import {FontsStyle} from '../../utils/FontsStyle';
+import SharedStyles from '../../utils/SharedStyles';
+import {styles} from './NotificationConsent.style';
 
 type NotificationConsentProps = {
   checked: boolean;
@@ -29,39 +29,15 @@ const NotificationConsent = ({
       accessibilityRole="checkbox"
       accessibilityState={{checked}}
       onPress={onToggle}
-      style={{
-        flexDirection: isRTL ? 'row-reverse' : 'row',
-        alignItems: 'flex-start',
-        gap: 12,
-        paddingHorizontal: 4,
-      }}>
-      <View
-        style={{
-          width: 22,
-          height: 22,
-          marginTop: 3,
-          borderRadius: 6,
-          borderWidth: 1.5,
-          borderColor: Colors.darkGreen,
-          backgroundColor: checked ? Colors.darkGreen : Colors.white,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}>
-        {checked ? (
-          <Text style={{color: Colors.white, fontSize: 14, lineHeight: 16}}>
-            ✓
-          </Text>
-        ) : null}
+      style={[
+        styles.container,
+        isRTL ? SharedStyles.rowReverse : SharedStyles.row,
+      ]}>
+      <View style={[styles.checkbox, checked && styles.checked]}>
+        {checked ? <Text style={styles.checkmark}>✓</Text> : null}
       </View>
 
-      <Text
-        style={{
-          ...FontsStyle.text,
-          flex: 1,
-          color: Colors.darkGreen,
-          lineHeight: 22,
-          textAlign: isRTL ? 'right' : 'left',
-        }}>
+      <Text style={[styles.label, isRTL ? styles.labelRtl : styles.labelLtr]}>
         {sentence}
       </Text>
     </Pressable>

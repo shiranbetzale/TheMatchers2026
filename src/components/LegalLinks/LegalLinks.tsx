@@ -5,43 +5,31 @@ import CustomText from '../CustomText/CustomText';
 import LegalDocumentModal from './LegalDocumentModal';
 import {LegalDocKey} from '../../data/legalContent';
 import {useLanguage} from '../../utils/LanguageProvider';
-import Colors from '../../utils/Colors';
-import {FontsStyle} from '../../utils/FontsStyle';
+import SharedStyles from '../../utils/SharedStyles';
+import {styles} from './LegalLinks.style';
 
 const LegalLinks = () => {
   const {isRTL, t} = useLanguage();
   const [openDoc, setOpenDoc] = useState<LegalDocKey | null>(null);
 
-  const linkStyle = {
-    ...FontsStyle.text,
-    color: Colors.darkGreen,
-    textDecorationLine: 'underline' as const,
-  };
-
   return (
-    <View style={{alignItems: 'center', marginTop: 12}}>
-      <CustomText
-        text="legalAgreement"
-        customStyle={{color: Colors.darkGreen, textAlign: 'center'}}
-      />
+    <View style={styles.container}>
+      <CustomText text="legalAgreement" customStyle={styles.agreement} />
       <View
-        style={{
-          flexDirection: isRTL ? 'row-reverse' : 'row',
-          flexWrap: 'wrap',
-          justifyContent: 'center',
-        }}>
+        style={[
+          styles.links,
+          isRTL ? SharedStyles.rowReverse : SharedStyles.row,
+        ]}>
         <Text
           accessibilityRole="link"
-          style={linkStyle}
+          style={styles.link}
           onPress={() => setOpenDoc('terms')}>
           {t('terms')}
         </Text>
-        <Text style={{...linkStyle, textDecorationLine: 'none'}}>
-          {` ${t('legalAnd')} `}
-        </Text>
+        <Text style={styles.separator}>{` ${t('legalAnd')} `}</Text>
         <Text
           accessibilityRole="link"
-          style={linkStyle}
+          style={styles.link}
           onPress={() => setOpenDoc('privacy')}>
           {t('privacyPolicy')}
         </Text>
