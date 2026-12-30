@@ -5,7 +5,10 @@ import {useLanguage} from '../../utils/LanguageProvider';
 import {useMessage} from '../../utils/MessageProvider';
 import api from '../../services/api';
 import {clearSession, getSessionRole} from '../../services/session';
-import {uploadProfileImages} from '../../services/uploads';
+import {
+  getImageUploadErrorKey,
+  uploadProfileImages,
+} from '../../services/uploads';
 import {RootStackParamList} from '../MainStackNavigation/MainStackNavigation.type';
 import {WizardFormValues} from './Wizard.type';
 import {buildProfilePayload, normalizeName} from './Wizard.helpers';
@@ -114,16 +117,12 @@ export const useWizardSubmit = ({
 
       if (Array.isArray(payload.images) && payload.images.length) {
         try {
-          payload.images = await uploadProfileImages(payload.images);
+          payload.images = await uploadProfileImages(
+            payload.images,
+            targetProfileId || undefined,
+          );
         } catch (uploadError) {
-          const uploadAxiosError = uploadError as AxiosError<{
-            error?: string;
-            message?: string;
-          }>;
-          const messageKey =
-            uploadAxiosError.response?.data?.error === 'storage_not_configured'
-              ? 'errorImageStorageNotConfigured'
-              : 'errorImageUpload';
+          const messageKey = getImageUploadErrorKey(uploadError);
 
           setSubmitErrorKey(messageKey);
           showMessage({type: 'error', message: t(messageKey)});

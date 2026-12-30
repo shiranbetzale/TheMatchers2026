@@ -33,6 +33,16 @@ function validateProfilePayload(payload) {
   }
 }
 
+// A profile created by a parent account (role "user") records that account in
+// ownerUserId. Profiles created by matchmakers have no owner.
+function isOwnedBy(user, profile) {
+  return (
+    user.role === 'user' &&
+    Boolean(profile.ownerUserId) &&
+    String(profile.ownerUserId) === String(user.id)
+  );
+}
+
 function canAccessProfile(user, profile) {
   if (!profile) {
     return false;
@@ -41,7 +51,8 @@ function canAccessProfile(user, profile) {
   return (
     user.role === 'admin' ||
     String(profile.assignedMatchmaker || '') === String(user.id) ||
-    String(profile.collaborationMatchmaker || '') === String(user.id)
+    String(profile.collaborationMatchmaker || '') === String(user.id) ||
+    isOwnedBy(user, profile)
   );
 }
 
@@ -66,4 +77,5 @@ module.exports = {
   validateProfilePayload,
   canAccessProfile,
   assertProfileAccess,
+  isOwnedBy,
 };

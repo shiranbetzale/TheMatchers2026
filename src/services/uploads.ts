@@ -1,3 +1,4 @@
+import type {AxiosError} from 'axios';
 import api from './api';
 
 type UploadableImage = {
@@ -47,7 +48,10 @@ const getUploadableImages = (images: unknown[]) =>
     })
     .filter((image): image is Required<UploadableImage> => Boolean(image));
 
-export const uploadProfileImages = async (images: unknown) => {
+export const uploadProfileImages = async (
+  images: unknown,
+  profileId?: string,
+) => {
   if (!Array.isArray(images)) {
     return [];
   }
@@ -71,8 +75,13 @@ export const uploadProfileImages = async (images: unknown) => {
     } as any);
   });
 
+  // The server checks that the signed-in account may add photos to this
+  // profile. Without a profileId the photos belong to a card not saved yet.
+  const uploadPath = profileId
+    ? `/api/uploads/profile-images?profileId=${encodeURIComponent(profileId)}`
+    : '/api/uploads/profile-images';
   const response = await api.post<{urls?: unknown[]}>(
-    '/api/uploads/profile-images',
+    uploadPath,
     formData,
     {
       headers: {
@@ -98,4 +107,38 @@ export const uploadProfileImages = async (images: unknown) => {
       return uploadedUrls[uploadedIndex++] || null;
     })
     .filter((url): url is string => Boolean(url));
+};
+
+type UploadErrorBody = {error?: string};
+
+// Maps a failed photo upload to the translation key that explains it. The
+// server sends a specific error code for each known failure; anything else
+// falls back to the generic upload message.
+export const getImageUploadErrorKey = (error: unknown): string => {
+  const uploadError = error as AxiosError<UploadErrorBody>;
+
+  if (!uploadError?.response) {
+    return 'errorImageNetwork';
+  }
+
+  if (uploadError.response.status === 401) {
+    return 'errorImageSessionExpired';
+  }
+
+  switch (uploadError.response.data?.error) {
+    case 'storage_not_configured':
+      return 'errorImageStorageNotConfigured';
+    case 'profile_forbidden':
+      return 'errorImageForbidden';
+    case 'profile_not_found':
+      return 'profileNotFoundForUpdate';
+    case 'file_too_large':
+      return 'errorImageTooLarge';
+    case 'unsupported_file_type':
+      return 'errorImageUnsupportedType';
+    case 'too_many_files':
+      return 'errorImageTooMany';
+    default:
+      return 'errorImageUpload';
+  }
 };

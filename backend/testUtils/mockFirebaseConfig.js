@@ -2,8 +2,11 @@ const {createFakeFirestore} = require('./fakeFirestore');
 
 const fakeFirestore = createFakeFirestore();
 
+const fakeStorageDelete = jest.fn(async () => undefined);
+
 const fakeBucketFile = jest.fn(() => ({
   save: jest.fn(async () => undefined),
+  delete: fakeStorageDelete,
 }));
 
 const fakeBucket = {
@@ -30,6 +33,7 @@ jest.mock('../config/firebase', () => ({
 }));
 
 module.exports = {
+  fakeStorageDelete,
   fakeFirestore,
   fakeBucket,
   fakeBucketFile,
