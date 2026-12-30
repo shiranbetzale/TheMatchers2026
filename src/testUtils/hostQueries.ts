@@ -1,6 +1,7 @@
+import type {JSXElementConstructor} from 'react';
 import {screen} from '@testing-library/react-native';
 
-type HostType = string | {displayName?: string; name?: string};
+type HostType = string | (JSXElementConstructor<never> & {displayName?: string});
 type HostNode = {
   type: unknown;
   props: Record<string, any>;

@@ -136,8 +136,18 @@ android {
 afterEvaluate {
     tasks.matching { it.name.startsWith("createBundle") && it.name.endsWith("JsAndAssets") }.configureEach { task ->
         def isQa = task.name.contains("Qa")
-        def appEnv = System.getenv("APP_ENV") ?: (isQa ? "qa" : "prod")
-        if (isQa ? !(appEnv in ["qa", "local"]) : appEnv != "prod") {
+        def isRelease = task.name.contains("Release")
+        // No default: a build that does not name its environment fails here.
+        def appEnv = System.getenv("APP_ENV")
+        if (!appEnv) {
+            throw new GradleException("APP_ENV is not set. Build with APP_ENV=qa or APP_ENV=prod.")
+        }
+        // Release bundles must match the flavor exactly. Debug builds may also
+        // use APP_ENV=local on the QA flavor.
+        def matches = isRelease
+            ? appEnv == (isQa ? "qa" : "prod")
+            : (isQa ? (appEnv in ["qa", "local"]) : appEnv == "prod")
+        if (!matches) {
             throw new GradleException("APP_ENV=${appEnv} does not match build task ${task.name}")
         }
         task.nodeExecutableAndArgs.set(["/usr/bin/env", "APP_ENV=${appEnv}", nodeBinary])

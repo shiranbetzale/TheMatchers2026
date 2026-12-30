@@ -23,7 +23,7 @@ module.exports = {
     '^.+\\.(mjs|[tj]sx?)$': '<rootDir>/jest.transformer.js',
   },
   transformIgnorePatterns: [
-    'node_modules/(?!(\\.pnpm|@react-native[^/]*|@react-navigation|@notifee|@ptomasroos|react-native[^/]*)/)',
+    'node_modules/(?!(\\.pnpm|@noble|@react-native[^/]*|@react-navigation|@notifee|@ptomasroos|react-native[^/]*)/)',
   ],
   moduleNameMapper: {
     '\\.(png|jpg|jpeg|webp)$': '<rootDir>/__mocks__/fileMock.js',

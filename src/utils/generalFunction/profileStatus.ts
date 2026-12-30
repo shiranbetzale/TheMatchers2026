@@ -6,7 +6,11 @@ export const getRelationshipStatus = (profile: BackendProfile) => {
   const relationshipStatus = String(profile.relationshipStatus || '').trim();
   const archivedReason = normalizeLookupKey(profile.archivedReason);
 
-  if (relationshipStatus) {
+  if (
+    relationshipStatus === 'single' ||
+    relationshipStatus === 'engaged' ||
+    relationshipStatus === 'married'
+  ) {
     return relationshipStatus;
   }
 

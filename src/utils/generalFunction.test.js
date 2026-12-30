@@ -167,6 +167,16 @@ describe('generalFunction utilities', () => {
     });
   });
 
+  it.each([
+    ['engaged', 'married', 'engaged'],
+    ['married', '', 'married'],
+    ['single', 'engaged', 'single'],
+    ['unknown', 'married', 'married'],
+    ['unknown', '', 'single'],
+  ])('maps relationship %s and archive reason %s to %s', (relationshipStatus, archivedReason, expected) => {
+    expect(mapProfileToCard({relationshipStatus, archivedReason}).relationshipStatus).toBe(expected);
+  });
+
   it('converts well-known Gregorian dates to their Hebrew calendar equivalent', () => {
     // 1 Tishrei 5784 (Rosh Hashana) fell on 16 September 2023.
     expect(formatHebrewDate(new Date(2023, 8, 16))).toBe('א תשרי תשפד');

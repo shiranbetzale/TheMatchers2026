@@ -22,11 +22,13 @@ const run = (command, args) => {
   }
 };
 
-run('npm', ['run', 'lint']);
-run('npm', ['test', '--', '--watchAll=false', '--runInBand']);
+run('pnpm', ['run', 'lint']);
+run('pnpm', ['run', 'tsc']);
+run('pnpm', ['exec', 'jest', '--watchAll=false', '--runInBand']);
+run('node', ['scripts/verify-release-env.js', 'prod']);
 
 if (platform === 'android' || platform === 'all') {
-  run('npm', ['run', 'build:android:prod']);
+  run('pnpm', ['run', 'build:android:prod']);
 }
 
 if (platform === 'ios' || platform === 'all') {
