@@ -43,4 +43,18 @@ describe('environment config', () => {
     expect(env.API_BASE_URL).toBe('https://thematchers-backend.onrender.com');
     expect(env.ENVIRONMENT_LABEL).toBe('Production');
   });
+
+  test('resolves to local when APP_ENV=local', () => {
+    process.env.APP_ENV = 'local';
+    jest.resetModules();
+
+    const env = require('./environment');
+
+    expect(env.APP_ENV).toBe('local');
+    expect(env.IS_LOCAL).toBe(true);
+    expect(env.IS_QA).toBe(false);
+    expect(env.IS_PROD).toBe(false);
+    expect(env.API_BASE_URL).toBe('http://localhost:4000');
+    expect(env.ENVIRONMENT_LABEL).toBe('Local');
+  });
 });
