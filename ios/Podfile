@@ -6,6 +6,12 @@ require Pod::Executable.execute_command('node', ['-p',
   )', __dir__]).strip
 
 platform :ios, min_ios_version_supported
+# Map the QA build configurations to CocoaPods' debug/release settings.
+project 'TheMatchers.xcodeproj',
+  'Debug' => :debug,
+  'Release' => :release,
+  'Debug-QA' => :debug,
+  'Release-QA' => :release
 prepare_react_native_project!
 
 $RNFirebaseAsStaticFramework = true

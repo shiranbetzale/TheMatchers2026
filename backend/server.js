@@ -1,5 +1,15 @@
 const path = require('path');
-require('dotenv').config({path: path.join(__dirname, '.env')});
+const APP_ENV = process.env.APP_ENV;
+
+if (APP_ENV !== 'qa' && APP_ENV !== 'prod') {
+  throw new Error(`APP_ENV must be "qa" or "prod" (got "${APP_ENV || ''}").`);
+}
+
+// Variables already set (e.g. by Render) are never overridden by the file.
+require('dotenv').config({
+  path: path.join(__dirname, `.env.${APP_ENV}`),
+  override: false,
+});
 const cors = require('cors');
 const express = require('express');
 const http = require('http');
@@ -9,6 +19,7 @@ try {
 } catch (err) {
   morgan = null;
 }
+const {getFirebaseApp} = require('./config/firebase');
 const {connectToDatabase} = require('./config/db');
 const usersRouter = require('./routes/users');
 const authRouter = require('./routes/auth');
@@ -122,12 +133,13 @@ app.use((err, _req, res, _next) => {
 });
 
 async function start(port = PORT) {
+  // Validate Firebase config and credentials before accepting requests or
+  // starting background schedulers. Any misconfiguration throws here.
+  getFirebaseApp();
   await connectToDatabase();
-  try {
-    startMeetingReminderScheduler();
-  } catch (error) {
-    console.error('Failed to start meeting reminder scheduler', error);
-  }
+
+  // Schedulers must not run (or the server must not start) with a broken setup.
+  startMeetingReminderScheduler();
 
   const server = http.createServer(app);
 

@@ -1,11 +1,17 @@
 const {checks} = require('./apiSanityCheck.checks');
 
-const DEFAULT_BASE_URL = 'https://thematchers-backend.onrender.com';
+// QA is the default target. Production is only used when API_BASE_URL is set
+// explicitly to PROD_BASE_URL.
+const QA_BASE_URL = 'https://thematchers-backend-qa.onrender.com';
+const PROD_BASE_URL = 'https://thematchers-backend.onrender.com';
 
-const baseUrl = String(process.env.API_BASE_URL || DEFAULT_BASE_URL).replace(
-  /\/$/,
-  '',
-);
+function resolveBaseUrl(env = process.env) {
+  const configured = String(env.API_BASE_URL || '').trim();
+
+  return (configured || QA_BASE_URL).replace(/\/$/, '');
+}
+
+const baseUrl = resolveBaseUrl();
 
 async function runCheck(check) {
   const headers = {};
@@ -77,4 +83,12 @@ async function main() {
   }
 }
 
-main();
+if (require.main === module) {
+  main();
+}
+
+module.exports = {
+  PROD_BASE_URL,
+  QA_BASE_URL,
+  resolveBaseUrl,
+};

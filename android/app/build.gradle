@@ -3,11 +3,12 @@ apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
 
 def defaultNodeExecutable = file("/opt/homebrew/bin/node").exists() ? "/opt/homebrew/bin/node" : "node"
+def nodeBinary = System.getenv("NODE_BINARY") ?: defaultNodeExecutable
 
-if (file("google-services.json").exists()) {
-    apply plugin: "com.google.gms.google-services"
-    apply plugin: "com.google.firebase.crashlytics"
-}
+// Each flavor must provide its own google-services.json in src/<flavor>/ (qa, prod).
+// There is no root-level fallback: a missing file fails the build for that variant.
+apply plugin: "com.google.gms.google-services"
+apply plugin: "com.google.firebase.crashlytics"
 
 /**
  * This is the configuration block to customize your React Native Android app.
@@ -32,7 +33,7 @@ react {
 
     /* Bundling */
     //   A list containing the node command and its flags. Default is just 'node'.
-    nodeExecutableAndArgs = [System.getenv("NODE_BINARY") ?: defaultNodeExecutable]
+    nodeExecutableAndArgs = [nodeBinary]
     //
     //   The command to run when bundling. By default is 'bundle'
     // bundleCommand = "ram-bundle"
@@ -84,6 +85,19 @@ android {
         versionCode 1
         versionName "1.0"
     }
+    flavorDimensions "environment"
+    productFlavors {
+        // QA installs next to PROD: different application ID and display name.
+        // Its Firebase config is src/qa/google-services.json.
+        qa {
+            dimension "environment"
+            applicationIdSuffix ".qa"
+            resValue "string", "app_name", "TheMatchers QA"
+        }
+        prod {
+            dimension "environment"
+        }
+    }
     signingConfigs {
         debug {
             storeFile file('debug.keystore')
@@ -114,6 +128,19 @@ android {
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
         }
+    }
+}
+
+// Bundle the JS for each flavor with the matching APP_ENV (qa or prod).
+// afterEvaluate: the React Native plugin registers the bundle tasks, and this must run after it.
+afterEvaluate {
+    tasks.matching { it.name.startsWith("createBundle") && it.name.endsWith("JsAndAssets") }.configureEach { task ->
+        def isQa = task.name.contains("Qa")
+        def appEnv = System.getenv("APP_ENV") ?: (isQa ? "qa" : "prod")
+        if (isQa ? !(appEnv in ["qa", "local"]) : appEnv != "prod") {
+            throw new GradleException("APP_ENV=${appEnv} does not match build task ${task.name}")
+        }
+        task.nodeExecutableAndArgs.set(["/usr/bin/env", "APP_ENV=${appEnv}", nodeBinary])
     }
 }
 

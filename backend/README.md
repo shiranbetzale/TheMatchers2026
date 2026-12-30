@@ -4,16 +4,16 @@ Endpoints:
 - GET /health -> returns JSON { status: 'ok', timestamp }
 - POST /api/notifications/device-token -> stores the current user's FCM token
 
-Run locally:
+Environments:
+- The server requires `APP_ENV=qa` or `APP_ENV=prod`. Any other value, including `local` or unset, refuses to start, so local runs never reach production.
+- Settings load from `backend/.env.qa` or `backend/.env.prod` (gitignored). Variables already set in the process environment (e.g. on Render) take precedence.
+- Startup validates the Firebase config before accepting requests: `FIREBASE_PROJECT_ID` must match `APP_ENV`, `FIREBASE_STORAGE_BUCKET` must belong to that project, and the service account must belong to it too. Any mismatch or missing value exits with an error.
+
+Run locally (from the repo root):
 
 ```bash
-node backend/server.js
-```
-
-Or from the repo root after adding the script:
-
-```bash
-npm run start:backend
+npm run server:qa     # APP_ENV=qa, reads backend/.env.qa
+npm run server:prod   # APP_ENV=prod, reads backend/.env.prod
 ```
 
 Push notifications:
@@ -21,7 +21,7 @@ Push notifications:
 - Image uploads use the same Firebase service account credentials and `FIREBASE_STORAGE_BUCKET`.
 - On Render, prefer `FIREBASE_SERVICE_ACCOUNT_JSON_BASE64` because raw JSON environment values are easy to break with quoting/newlines.
 - Add the app Firebase config files locally:
-  - Android: `android/app/google-services.json`
+  - Android: `android/app/src/<flavor>/google-services.json` (`qa` or `prod`)
   - iOS: `ios/GoogleService-Info.plist`, then run `pod install` in `ios/`
 - The server sends pushes when a profile is created and when a match status changes to `engaged` or `married`.
 
