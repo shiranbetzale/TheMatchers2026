@@ -19,7 +19,7 @@ Written for: engineers and release managers deciding how to ship the backend and
 | --- | --- |
 | Candidate login, Firebase SMS succeeds | Works. It uses `verify-firebase`, which is unchanged. |
 | Candidate login, Firebase SMS fails, fallback to `verify-code` | Fails. The endpoint returns `404`. |
-| Store-review candidate login (`0500000099`) | Stops working until that number is registered as a Firebase test phone number in production. |
+| Store-review candidate login | Requires a separate Firebase test phone in isolated QA. |
 | E2E builds that use the former fixed test code | Fail. New E2E runs need `E2E_CANDIDATE_TEST_CODE`. |
 | Voice verification in older builds | Keeps working while the Twilio environment variables are set. |
 | Matchmaker login | Unchanged. |
@@ -29,5 +29,5 @@ Expected results above are from reading the code. They have not been verified on
 ## Rollout notes
 
 - Deploy the backend first. The removed endpoint is not reachable from the new app, and older builds fail only on the fallback path.
-- Before submitting to App Store review, register the store-review candidate number as a Firebase test phone number in the production project (see `docs/store-readiness.md`).
+- Before submitting to App Store review, register the store-review candidate number as a Firebase test phone number in isolated QA (see `docs/store-readiness.md`).
 - Run the E2E candidate flow against the QA Firebase project with a test number and `E2E_CANDIDATE_TEST_CODE` set (see `docs/e2e-testing.md`).

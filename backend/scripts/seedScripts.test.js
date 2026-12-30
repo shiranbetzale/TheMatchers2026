@@ -233,7 +233,7 @@ describe('seedStoreReviewer environment isolation', () => {
   });
 
   test('QA also requires STORE_REVIEW_PASSWORD and does not connect without it', async () => {
-    await expect(seedStoreReviewer({env: {APP_ENV: 'qa'}, backendDir})).rejects.toThrow(
+    await expect(seedStoreReviewer({env: {APP_ENV: 'qa', STORE_REVIEW_ROLE: 'user'}, backendDir})).rejects.toThrow(
       /STORE_REVIEW_PASSWORD are required/,
     );
     expect(connectToDatabase).not.toHaveBeenCalled();
@@ -241,7 +241,7 @@ describe('seedStoreReviewer environment isolation', () => {
 
   test('production requires an explicit STORE_REVIEW_PASSWORD and does not connect without it', async () => {
     getFirebaseApp.mockReturnValue({options: {projectId: PROD_PROJECT}});
-    const env = {APP_ENV: 'prod', ...PROD_CONFIRM};
+    const env = {APP_ENV: 'prod', STORE_REVIEW_ROLE: 'user', ...PROD_CONFIRM};
 
     await expect(seedStoreReviewer({env, backendDir})).rejects.toThrow(
       /STORE_REVIEW_PASSWORD are required/,
@@ -253,7 +253,7 @@ describe('seedStoreReviewer environment isolation', () => {
   test('production blocks the reviewer seed without authorization', async () => {
     await expect(
       seedStoreReviewer({
-        env: {APP_ENV: 'prod', STORE_REVIEW_PASSWORD: REVIEW_PASSWORD},
+        env: {APP_ENV: 'prod', STORE_REVIEW_PASSWORD: REVIEW_PASSWORD, STORE_REVIEW_ROLE: 'user'},
         backendDir,
       }),
     ).rejects.toThrow(/Production run blocked/);
@@ -261,21 +261,21 @@ describe('seedStoreReviewer environment isolation', () => {
   });
 
   test('fails fast on a Firebase project mismatch before any user lookup', async () => {
-    getFirebaseApp.mockReturnValue({options: {projectId: QA_PROJECT}});
+    getFirebaseApp.mockReturnValue({options: {projectId: PROD_PROJECT}});
 
     await expect(
       seedStoreReviewer({
-        env: {APP_ENV: 'prod', STORE_REVIEW_PASSWORD: REVIEW_PASSWORD, ...PROD_CONFIRM},
+        env: {APP_ENV: 'qa', STORE_REVIEW_PASSWORD: REVIEW_PASSWORD, STORE_REVIEW_ROLE: 'matchmaker', STORE_REVIEW_ISOLATED_QA: 'true'},
         backendDir,
       }),
-    ).rejects.toThrow(/does not match APP_ENV "prod"/);
+    ).rejects.toThrow(/does not match APP_ENV "qa"/);
     expect(connectToDatabase).not.toHaveBeenCalled();
     expect(User.findOne).not.toHaveBeenCalled();
   });
 
   test('seeds QA with the password from the environment and never prints it', async () => {
     const result = await seedStoreReviewer({
-      env: {APP_ENV: 'qa', STORE_REVIEW_PASSWORD: REVIEW_PASSWORD},
+      env: {APP_ENV: 'qa', STORE_REVIEW_PASSWORD: REVIEW_PASSWORD, STORE_REVIEW_ROLE: 'user'},
       backendDir,
     });
 

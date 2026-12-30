@@ -54,7 +54,7 @@ Expected data disclosures based on current implementation:
 
 - [ ] Data Safety form matches the app and Firebase SDK behavior.
 - [ ] Privacy Policy URL is entered in Play Console.
-- [ ] App access instructions include admin/matchmaker test credentials for review.
+- [ ] App access instructions include isolated QA matchmaker and candidate credentials for review.
 - [ ] Closed/internal testing completed before production rollout.
 
 Expected Play Data Safety categories:
@@ -67,23 +67,15 @@ Expected Play Data Safety categories:
 
 ## Reviewer notes
 
-Provide reviewer credentials and explain the roles:
+Use the QA build and the isolated `thematchers-qa` project for both roles. A matchmaker can list every QA profile. Verify that QA contains only synthetic data and uses its own signing secret, storage, Firebase credentials and API. Never import production data or share review credentials for a production build.
 
-- Store review matchmaker/admin: phone `0500000099`, password from the secure store (`STORE_REVIEW_PASSWORD`). Enter the password in the App Store Connect review notes at submission time; do not write it in this repository.
-- Store review candidate: phone `0500000099`, matchmaker phone `0500000099`. The candidate signs in through Firebase phone auth, so the number must be registered as a Firebase test phone number in the production project (Authentication > Sign-in method > Phone > phone numbers for testing) with a fixed code. Enter that code in the App Store Connect review notes. Without this registration, reviewers cannot complete the candidate login.
-- Admin: can manage users, cards, logs, statistics, contact requests.
-- Matchmaker: can manage assigned cards and matches.
-- Candidate/user: can complete a profile flow after phone verification.
+1. Run `npm run verify:release-env:qa` and confirm that the installed build points at the QA API.
+2. Set a dedicated `STORE_REVIEW_PHONE` and `STORE_REVIEW_EMAIL` and supply `STORE_REVIEW_PASSWORD` through the secret store. Set `STORE_REVIEW_ROLE=matchmaker` and `STORE_REVIEW_ISOLATED_QA=true` only after checking the dataset. This flag records operator confirmation. It does not isolate records. Use `npm run seed:reviewer:qa` to provision the account. Existing unmarked accounts and admin roles are refused.
+3. Configure a different, unused synthetic phone as a Firebase Authentication test phone in QA. Keep the code and password in private review notes.
+4. Sign in through the password tab as the matchmaker, create a sample card and sign out. On the candidate tab enter the test phone and the review matchmaker phone. Verify the code, confirm permission and save a synthetic card. Check that only the candidate's own card appears. Sign back in as the matchmaker and confirm both assigned cards appear.
+5. Disable the review account and remove the Firebase test phone when review closes.
 
-Create or refresh the store review account with:
-
-```bash
-npm run seed:reviewer:qa
-```
-
-Review accounts are created only in QA. Every environment requires `STORE_REVIEW_PASSWORD` set explicitly, and production also requires the `CONFIRM_PROD_SEED` authorization (see backend/README.md).
-
-Include backend/API status notes and clarify that the app is a private matchmaking management platform.
+A plain `user` password login can inspect existing owned cards. Creating candidates requires the separate verified phone flow above.
 
 ## Final smoke test before submission
 

@@ -19,9 +19,9 @@ npm run server:prod   # APP_ENV=prod, reads backend/.env.prod
 Seed and maintenance scripts:
 - Every script requires `APP_ENV=qa` or `APP_ENV=prod` and loads only `backend/.env.<APP_ENV>`. The shared `backend/.env` is never read.
 - Each script validates the Firebase project, bucket and service account (same rules as the server) before any database access.
-- Scripts: `seed:admin:<env>`, `seed:reviewer:<env>`, `push:demo:<env>`. Example: `npm run seed:admin:qa`.
+- Scripts: `seed:admin:<env>`, `seed:reviewer:qa`, `push:demo:<env>`. Example: `npm run seed:admin:qa`.
 - Production runs (`APP_ENV=prod`) are blocked unless the command also sets `CONFIRM_PROD_SEED=thematchers-39ff5`, for example `CONFIRM_PROD_SEED=thematchers-39ff5 npm run seed:admin:prod`. The variable must come from the command line, not from a file.
-- Store review seeding requires `STORE_REVIEW_PASSWORD` in every environment; there is no built-in default password. Keep the value in your secret store.
+- Store review seeding is restricted to QA. Follow the [isolated review setup](../docs/store-readiness.md#reviewer-notes) for staff credentials and candidate verification.
 - Scripts print messages and results only. They never print passwords, service account values or device tokens.
 
 Push notifications:
