@@ -109,4 +109,34 @@ describe('RegisterUserScreen', () => {
     });
     expect(navigation.navigate).not.toHaveBeenCalled();
   });
+
+  it('does not show a server-side message for a 500 response', async () => {
+    (api.post as jest.Mock).mockRejectedValueOnce({
+      response: {
+        status: 500,
+        data: {
+          error: 'server_error',
+          message: 'An unexpected server error occurred. Please try again.',
+          requestId: 'req-1',
+        },
+      },
+    });
+    const navigation = buildNavigation();
+
+    const {getByTestId} = await render(
+      <RegisterUserScreen navigation={navigation as any} />,
+    );
+
+    await fillValidForm();
+
+    await act(async () => {
+      await fireEvent.press(getByTestId('button-registerUser'));
+    });
+
+    expect(mockShowMessage).toHaveBeenCalledWith({
+      type: 'error',
+      message: 'errorServer',
+    });
+    expect(navigation.navigate).not.toHaveBeenCalled();
+  });
 });

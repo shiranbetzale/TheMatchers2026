@@ -4,7 +4,7 @@ import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useLanguage} from '../../utils/LanguageProvider';
 import {useMessage} from '../../utils/MessageProvider';
 import api from '../../services/api';
-import {clearSession, getSessionRole} from '../../services/session';
+import {endSession, getSessionRole} from '../../services/session';
 import {clearCandidateWizardDraft} from '../../services/wizardDraft';
 import {
   getImageUploadErrorKey,
@@ -233,13 +233,22 @@ export const useWizardSubmit = ({
 
       // The session no longer names a valid matchmaker link (or has expired).
       // Nothing is created without it: the user signs in again.
+      // A 401 ends the session but keeps the encrypted drafts, so the same
+      // account can continue after signing in again.
       if (status === 401 || errorCode === 'matchmaker_link_required') {
-        await clearSession();
+        await endSession();
         setSubmitErrorKey('sessionReauthRequired');
         showMessage({type: 'error', message: t('sessionReauthRequired')});
         navigation.dispatch(
           CommonActions.reset({index: 0, routes: [{name: 'Login'}]}),
         );
+        return;
+      }
+
+      // Temporary server or storage failure: the session and the draft stay.
+      if (status === 503) {
+        setSubmitErrorKey('temporarilyUnavailable');
+        showMessage({type: 'error', message: t('temporarilyUnavailable')});
         return;
       }
 
@@ -289,10 +298,12 @@ export const useWizardSubmit = ({
       }
 
       const messageKey = isEditMode ? 'saveChangesError' : 'errorServer';
+      // A 5xx message is server-side detail: the app shows its own text.
+      const shownServerMessage = (status ?? 0) >= 500 ? undefined : serverMessage;
       setSubmitErrorKey(messageKey);
       showMessage({
         type: 'error',
-        message: serverMessage || t(messageKey),
+        message: shownServerMessage || t(messageKey),
       });
     } finally {
       setIsSubmitting(false);

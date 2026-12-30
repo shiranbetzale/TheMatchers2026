@@ -4,7 +4,6 @@ import BootSplash from 'react-native-bootsplash';
 
 import {
   getSessionRole,
-  getSessionUser,
   isSessionValid,
   subscribeSessionChanges,
 } from './src/services/session';
@@ -23,13 +22,9 @@ export const useAppInitialRoute = () => {
   const [sessionVersion, setSessionVersion] = useState(0);
 
   const setupMonitoringUser = useCallback(async () => {
-    const [role, user] = await Promise.all([getSessionRole(), getSessionUser()]);
+    const role = await getSessionRole();
 
-    await setMonitoringUser({
-      id: user?.id,
-      phone: user?.phone,
-      role: role || undefined,
-    });
+    await setMonitoringUser({role: role || undefined});
   }, []);
 
   const resolveInitialRoute = useCallback(async (): Promise<Route> => {

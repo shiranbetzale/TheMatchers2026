@@ -1,7 +1,7 @@
 import {act, renderHook} from '@testing-library/react-native';
 import {useWizardSubmit} from './useWizardSubmit';
 import api from '../../services/api';
-import {clearSession, getSessionRole} from '../../services/session';
+import {clearSession, endSession, getSessionRole} from '../../services/session';
 import {clearCandidateWizardDraft} from '../../services/wizardDraft';
 
 const mockDispatch = jest.fn();
@@ -28,6 +28,7 @@ jest.mock('../../services/api', () => ({
 
 jest.mock('../../services/session', () => ({
   clearSession: jest.fn(() => Promise.resolve()),
+  endSession: jest.fn(() => Promise.resolve()),
   getSessionRole: jest.fn(() => Promise.resolve('user')),
 }));
 
@@ -96,13 +97,37 @@ describe('useWizardSubmit session failures', () => {
     (getSessionRole as jest.Mock).mockResolvedValue('user');
   });
 
-  test('a 401 clears the session and returns to Login without creating anything', async () => {
+  test('a 503 keeps the session and the draft, and shows a temporary error', async () => {
+    mockPost.mockRejectedValueOnce(apiError(503, {error: 'temporarily_unavailable'}));
+    const {hook, setSubmitErrorKey} = await setup();
+
+    await submit(hook);
+
+    expect(endSession).not.toHaveBeenCalled();
+    expect(clearSession).not.toHaveBeenCalled();
+    expect(clearCandidateWizardDraft).not.toHaveBeenCalled();
+    expect(mockDispatch).not.toHaveBeenCalled();
+    expect(setSubmitErrorKey).toHaveBeenCalledWith('temporarilyUnavailable');
+  });
+
+  test('a 401 ends the session but keeps the encrypted draft for re-authentication', async () => {
+    mockPost.mockRejectedValueOnce(apiError(401, {error: 'invalid_credentials'}));
+    const {hook} = await setup();
+
+    await submit(hook);
+
+    expect(endSession).toHaveBeenCalledTimes(1);
+    expect(clearSession).not.toHaveBeenCalled();
+    expect(clearCandidateWizardDraft).not.toHaveBeenCalled();
+  });
+
+  test('a 401 ends the session and returns to Login without creating anything', async () => {
     mockPost.mockRejectedValueOnce(apiError(401, {error: 'unauthorized'}));
     const {hook, setSubmitErrorKey} = await setup();
 
     await submit(hook);
 
-    expect(clearSession).toHaveBeenCalledTimes(1);
+    expect(endSession).toHaveBeenCalledTimes(1);
     expect(setSubmitErrorKey).toHaveBeenCalledWith('sessionReauthRequired');
     expect(mockShowMessage).toHaveBeenCalledWith(
       expect.objectContaining({type: 'error', message: 'sessionReauthRequired'}),
@@ -122,7 +147,7 @@ describe('useWizardSubmit session failures', () => {
 
     await submit(hook);
 
-    expect(clearSession).toHaveBeenCalledTimes(1);
+    expect(endSession).toHaveBeenCalledTimes(1);
     expect(setSubmitErrorKey).toHaveBeenCalledWith('sessionReauthRequired');
     expect(setSubmitErrorKey).not.toHaveBeenCalledWith('errorProfileCreateDenied');
     expect(mockDispatch).toHaveBeenCalledWith(
@@ -136,9 +161,30 @@ describe('useWizardSubmit session failures', () => {
 
     await submit(hook);
 
-    expect(clearSession).not.toHaveBeenCalled();
+    expect(endSession).not.toHaveBeenCalled();
     expect(setSubmitErrorKey).toHaveBeenCalledWith('errorProfileCreateDenied');
     expect(mockDispatch).not.toHaveBeenCalled();
+  });
+
+  test('a 500 shows the app text, not the server message', async () => {
+    mockPost.mockRejectedValueOnce(
+      apiError(500, {
+        error: 'server_error',
+        message: 'An unexpected server error occurred. Please try again.',
+        requestId: 'req-1',
+      }),
+    );
+    const {hook} = await setup();
+
+    await submit(hook);
+
+    expect(mockShowMessage).toHaveBeenCalledWith(
+      expect.objectContaining({type: 'error', message: 'errorServer'}),
+    );
+    expect(mockShowMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({message: expect.stringMatching(/unexpected server error/)}),
+    );
+    expect(endSession).not.toHaveBeenCalled();
   });
 
   test('partner_sync_required is reported without ending the session', async () => {
@@ -149,7 +195,7 @@ describe('useWizardSubmit session failures', () => {
 
     await submit(hook);
 
-    expect(clearSession).not.toHaveBeenCalled();
+    expect(endSession).not.toHaveBeenCalled();
     expect(setSubmitErrorKey).toHaveBeenCalledWith('partnerSyncRequired');
     expect(setSubmitErrorKey).not.toHaveBeenCalledWith('candidateAlreadyExists');
   });
@@ -160,7 +206,7 @@ describe('useWizardSubmit session failures', () => {
 
     await submit(hook);
 
-    expect(clearSession).not.toHaveBeenCalled();
+    expect(endSession).not.toHaveBeenCalled();
     expect(setSubmitErrorKey).toHaveBeenCalledWith('partnerForbidden');
   });
 
@@ -171,7 +217,7 @@ describe('useWizardSubmit session failures', () => {
     await submit(hook);
 
     expect(setSubmitErrorKey).toHaveBeenCalledWith('candidateAlreadyExists');
-    expect(clearSession).not.toHaveBeenCalled();
+    expect(endSession).not.toHaveBeenCalled();
   });
 
   test('candidate_permission_required from the server returns to step 1', async () => {
@@ -184,7 +230,7 @@ describe('useWizardSubmit session failures', () => {
 
     expect(setSubmitErrorKey).toHaveBeenCalledWith('candidatePermissionRequired');
     expect(setWizardStep).toHaveBeenCalledWith(1);
-    expect(clearSession).not.toHaveBeenCalled();
+    expect(endSession).not.toHaveBeenCalled();
   });
 
   test('a new candidate with confirmed permission sends the consent flag', async () => {
@@ -200,6 +246,6 @@ describe('useWizardSubmit session failures', () => {
       '/api/profiles',
       expect.objectContaining({candidatePermissionConfirmed: true}),
     );
-    expect(clearSession).not.toHaveBeenCalled();
+    expect(endSession).not.toHaveBeenCalled();
   });
 });

@@ -8,6 +8,8 @@ export type LoginResponse = {
     email?: string;
     role: 'admin' | 'matchmaker' | 'user';
   };
+  // Epoch milliseconds, from the same moment the backend signed the token.
+  expiresAt?: number;
 };
 
 export type CandidateVerifyResponse = {
@@ -18,6 +20,7 @@ export type CandidateVerifyResponse = {
     matchmakerPhone: string;
   };
   token: string;
+  expiresAt?: number;
   nextScreen: 'ChildrenScreen';
 };
 

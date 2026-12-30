@@ -77,9 +77,13 @@ export const useRegisterUserForm = (navigation: NavigationProp) => {
       const error = err as AxiosError<{message?: string}>;
 
       if (error.response) {
+        // A 5xx message is server-side detail: the app shows its own text.
+        const isServerError = (error.response.status ?? 0) >= 500;
+
         showMessage({
           type: 'error',
-          message: error.response.data?.message || t('errorServer'),
+          message:
+            (!isServerError && error.response.data?.message) || t('errorServer'),
         });
       } else if (error.request) {
         showMessage({type: 'error', message: t('errorNoResponse')});

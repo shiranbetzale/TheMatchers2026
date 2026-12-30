@@ -1,7 +1,11 @@
 import * as authModule from './index';
 import api from '../api';
+import {saveSession} from '../session';
+
 import {sendCandidateCode} from './firebasePhoneAuth';
 import {verifyCandidateCode} from './candidateVerify';
+
+jest.mock('../session', () => ({saveSession: jest.fn()}));
 
 const mockSignInWithPhoneNumber = jest.fn();
 
@@ -20,7 +24,6 @@ jest.mock('../api', () => {
   return {
     __esModule: true,
     default: {post},
-    setApiAuthToken: jest.fn(),
   };
 });
 
@@ -130,7 +133,7 @@ describe('candidate auth service', () => {
         }),
       };
       mockedPost.mockResolvedValueOnce({
-        data: {token: 'session', user: {id: 'u1'}, nextScreen: 'ChildrenScreen'},
+        data: {token: 'session', user: {id: 'u1', role: 'user', phone: CANDIDATE_PHONE}, nextScreen: 'ChildrenScreen'},
       });
 
       const result = await verifyCandidateCode({
@@ -149,7 +152,42 @@ describe('candidate auth service', () => {
         },
         expect.any(Object),
       );
+      expect(saveSession).toHaveBeenCalledTimes(1);
+      expect(saveSession).toHaveBeenCalledWith({token: 'session', user: result.user});
       expect(result.nextScreen).toBe('ChildrenScreen');
     });
   });
+});
+
+it('no longer exports the removed voice verification call', () => {
+  expect((authModule as Record<string, unknown>).verifyCandidateVoiceCode).toBeUndefined();
+});
+
+it('saves the server-issued expiry with the candidate session', async () => {
+  const user = {id: 'u1', role: 'user', phone: CANDIDATE_PHONE, matchmakerPhone: MATCHMAKER_PHONE};
+  const expiresAt = Date.now() + 7 * 24 * 60 * 60 * 1000;
+  mockedPost.mockResolvedValueOnce({
+    data: {token: 'verified', user, expiresAt, nextScreen: 'ChildrenScreen'},
+  });
+  const confirmation = {
+    confirm: jest.fn(async () => ({user: {getIdToken: jest.fn(async () => 'firebase-id')}})),
+  };
+  await authModule.verifyCandidateCode({
+    confirmation: confirmation as never,
+    phone: CANDIDATE_PHONE,
+    matchmakerPhone: MATCHMAKER_PHONE,
+    code: '123456',
+  });
+  expect(mockedPost).toHaveBeenCalledWith('/auth/candidate/verify-firebase', expect.anything(),
+    expect.objectContaining({skipAuthToken: true}));
+  expect(saveSession).toHaveBeenCalledWith({token: 'verified', user, expiresAt});
+});
+
+it('propagates a password login persistence failure without a second write', async () => {
+  const user = {_id: 'u2', role: 'matchmaker', phone: MATCHMAKER_PHONE};
+  mockedPost.mockResolvedValueOnce({data: {token: 'password-session', user}});
+  (saveSession as jest.Mock).mockRejectedValueOnce(new Error('locked'));
+  await expect(authModule.loginWithPassword(MATCHMAKER_PHONE, 'test')).rejects.toThrow('locked');
+  expect(saveSession).toHaveBeenCalledTimes(1);
+  expect(saveSession).toHaveBeenCalledWith({token: 'password-session', user});
 });

@@ -2,7 +2,6 @@ import {AxiosError} from 'axios';
 import {useLanguage} from '../../utils/LanguageProvider';
 import {useMessage} from '../../utils/MessageProvider';
 import {sendCandidateCode, verifyCandidateCode} from '../../services/auth';
-import {saveSession} from '../../services/session';
 import {resetToHomeRoute} from '../../services/postLoginRoute';
 import {registerForPushNotifications} from '../../services/pushNotifications';
 import {startLoading, stopLoading} from '../../services/api.loader';
@@ -100,10 +99,6 @@ export const useCandidateVerification = (
         return;
       }
 
-      await saveSession('user', {
-        id: candidateAuth.user.id,
-        phone: cleanCandidatePhone,
-      });
       onAuthenticated();
       registerForPushNotifications();
 

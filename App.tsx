@@ -9,7 +9,10 @@ import GlobalLoader from './src/utils/GlobalLoader';
 import {MessageProvider} from './src/utils/MessageProvider';
 import firebase from '@react-native-firebase/app';
 import {enableGlobalApiLoader} from './src/services/api';
-import {setupBackgroundPushNotifications} from './src/services/pushNotifications';
+import {
+  flushPendingUnregistration,
+  setupBackgroundPushNotifications,
+} from './src/services/pushNotifications';
 import {navigationRef} from './navigationRef';
 import {useAppInitialRoute} from './useAppInitialRoute';
 import {useAppNotifications} from './useAppNotifications';
@@ -30,6 +33,12 @@ const AppContent = () => {
   const {initialRoute, sessionVersion} = useAppInitialRoute();
   const {flushPendingNotificationRoute, handleStateChange} =
     useAppNotifications();
+
+
+  useEffect(() => {
+    // Retries a sign-out push unregistration that could not finish offline.
+    flushPendingUnregistration();
+  }, []);
 
   useEffect(() => {
     if (initialRoute !== null) {

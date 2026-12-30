@@ -1,14 +1,11 @@
 import {useCallback} from 'react';
-import {getSessionRole, getSessionUser} from '../services/session';
+import {getSessionRole} from '../services/session';
 import {setMonitoringUser} from '../services/monitoring';
 
+// Reports only the role. The account id and phone are never sent.
 export const useMonitoringUser = () =>
   useCallback(async () => {
-    const [role, user] = await Promise.all([getSessionRole(), getSessionUser()]);
+    const role = await getSessionRole();
 
-    await setMonitoringUser({
-      id: user?.id,
-      phone: user?.phone,
-      role: role || undefined,
-    });
+    await setMonitoringUser({role: role || undefined});
   }, []);

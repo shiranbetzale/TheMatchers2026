@@ -6,10 +6,6 @@ export const setupBackgroundPushNotifications = () => {
   const messaging = getMessaging(getApp());
 
   setBackgroundMessageHandler(messaging, async message => {
-    if (__DEV__) {
-      console.log('Background push received:', message);
-    }
-
     try {
       // Messages are sent data-only (no `notification` block, see
       // backend send.js) so nothing is displayed automatically here either

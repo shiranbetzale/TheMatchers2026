@@ -2,7 +2,6 @@ import {act, renderHook} from '@testing-library/react-native';
 import {useCandidateVerification} from './useCandidateVerification';
 import {useLoginState} from './useLoginState';
 import {verifyCandidateCode} from '../../services/auth';
-import {saveSession} from '../../services/session';
 
 const mockDispatch = jest.fn();
 const mockNavigate = jest.fn();
@@ -23,10 +22,6 @@ jest.mock('../../utils/MessageProvider', () => ({
 jest.mock('../../services/auth', () => ({
   sendCandidateCode: jest.fn(),
   verifyCandidateCode: jest.fn(),
-}));
-
-jest.mock('../../services/session', () => ({
-  saveSession: jest.fn(() => Promise.resolve()),
 }));
 
 jest.mock('../../services/pushNotifications', () => ({
@@ -85,16 +80,13 @@ describe('candidate OTP verification', () => {
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
-  it('saves only the candidate account; the matchmaker link comes from the verified token', async () => {
+  it('does not navigate if session persistence fails', async () => {
+    (verifyCandidateCode as jest.Mock).mockRejectedValueOnce(new Error('secure_storage_verify_failed'));
     const hook = await setup();
-
     await act(async () => {
       await hook.result.current.handleVerifyCandidateCode();
     });
-
-    expect(saveSession).toHaveBeenCalledWith('user', {
-      id: 'candidate-1',
-      phone: '0501234567',
-    });
+    expect(mockDispatch).not.toHaveBeenCalled();
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 });
