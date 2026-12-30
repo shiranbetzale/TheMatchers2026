@@ -34,9 +34,19 @@ export const styles = StyleSheet.create({
         gap: GeneralStyle.spacing.sm,
     },
     sideSlot: {
-        width: GeneralStyle.size.action,
+        width: GeneralStyle.size.action * 2,
+        flexDirection: "row",
         alignItems: "center",
-        justifyContent: "center",
+        gap: GeneralStyle.spacing.xs,
+    },
+    // The native layout is LTR (see LanguageProvider), so the side slot sits
+    // on the right in LTR and on the left in RTL. Pin the buttons to that outer
+    // edge instead of centering them in the slot.
+    sideSlotStart: {
+        justifyContent: "flex-start",
+    },
+    sideSlotEnd: {
+        justifyContent: "flex-end",
     },
     menuTitleContainer: {
         flex: 1,

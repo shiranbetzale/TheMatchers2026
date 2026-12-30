@@ -90,12 +90,55 @@ async function notifyRelationshipStatus(match, status) {
   });
 }
 
+function formatMeetingDate(value) {
+  const date = value ? new Date(value) : null;
+
+  if (!date || Number.isNaN(date.getTime())) {
+    return '';
+  }
+
+  return date.toLocaleDateString('he-IL', {
+    timeZone: 'Asia/Jerusalem',
+    day: 'numeric',
+    month: 'numeric',
+  });
+}
+
+async function notifyMeetingScheduled(profile, tokens) {
+  const profileName = profile.fullName || profile.name || 'משודך/ת';
+  const partnerName = profile.partnerName || '';
+  const coupleText = partnerName
+    ? `${profileName} ו-${partnerName}`
+    : profileName;
+  const details = [
+    formatMeetingDate(profile.meetingDate),
+    profile.meetingTime || '',
+    profile.meetingLocation || '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  return sendPushNotification({
+    title: 'נקבעה פגישה',
+    body: details
+      ? `${coupleText}: נקבעה פגישה (${details})`
+      : `${coupleText}: נקבעה פגישה`,
+    data: {
+      type: 'meeting_scheduled',
+      profileId: profile.id,
+      meetingDate: profile.meetingDate || '',
+      meetingTime: profile.meetingTime || '',
+    },
+    tokens,
+  });
+}
+
 async function notifyMeetingReminder(profile, reminderType, tokens) {
   const profileName = profile.fullName || profile.name || 'משודך/ת';
   const partnerName = profile.partnerName || '';
   const meetingTime = profile.meetingTime || '';
   const location = profile.meetingLocation || '';
-  const reminderText = reminderType === 'day' ? 'מחר' : 'בעוד שעה';
+  const reminderText = reminderType === 'day' ? 'מחר' : 'בעוד שעתיים';
   const coupleText = partnerName
     ? `${profileName} ו-${partnerName}`
     : profileName;
@@ -123,4 +166,5 @@ module.exports = {
   notifyProfileRelationshipStatus,
   notifyRelationshipStatus,
   notifyMeetingReminder,
+  notifyMeetingScheduled,
 };

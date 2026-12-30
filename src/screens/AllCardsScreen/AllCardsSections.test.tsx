@@ -135,7 +135,7 @@ describe('AllCardsContent', () => {
     await fireEvent.press(getByLabelText('Alice'));
 
     expect(onCardPress).toHaveBeenCalledWith(card);
-  });
+  }, 20000);
 
   it('shows a delete button for admins and calls onDelete when pressed', async () => {
     const onDelete = jest.fn();

@@ -48,8 +48,27 @@ describe('processMeetingReminders', () => {
     expect(updated.meetingReminderHourFor).toBeTruthy();
   });
 
-  test('sends a "day" reminder for a meeting more than an hour but within 24h away', async () => {
+  test('sends the "hour" reminder two hours before the meeting, not earlier', async () => {
     const profile = await Profile.create({
+      fullName: 'פגישה בעוד שעה וחצי',
+      phone: '0500000303',
+      meetingStatus: 'busy',
+      meetingDate: '2026-01-15',
+      meetingTime: '11:30',
+      assignedMatchmaker: 'mm-1',
+    });
+
+    await processMeetingReminders();
+
+    expect(notifyMeetingReminder).toHaveBeenCalledWith(
+      expect.objectContaining({id: profile.id}),
+      'hour',
+      ['fake-token'],
+    );
+  });
+
+  test('sends no reminder for a meeting more than two hours away', async () => {
+    await Profile.create({
       fullName: 'פגישה בעוד חמש שעות',
       phone: '0500000301',
       meetingStatus: 'busy',
@@ -60,11 +79,7 @@ describe('processMeetingReminders', () => {
 
     await processMeetingReminders();
 
-    expect(notifyMeetingReminder).toHaveBeenCalledWith(
-      expect.objectContaining({id: profile.id}),
-      'day',
-      ['fake-token'],
-    );
+    expect(notifyMeetingReminder).not.toHaveBeenCalled();
   });
 
   test('skips a meeting that already happened', async () => {

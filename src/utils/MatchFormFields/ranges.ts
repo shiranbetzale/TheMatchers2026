@@ -11,19 +11,6 @@ export const rangeFields: FormField[] = [
     collapseTitle: 'generalDetails',
   },
   {
-    id: 'matchCountOfChildren',
-    text: 'maxChildren',
-    fieldType: 'range',
-    minRange: 0,
-    maxRange: 10,
-    step: 1,
-    condition: [
-      {fieldId: 'matchStatus', value: '4'},
-      {fieldId: 'matchStatus', value: '5'},
-    ],
-    collapseTitle: 'generalDetails',
-  },
-  {
     id: 'matchRangeHeights',
     text: 'heightRange',
     fieldType: 'range',

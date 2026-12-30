@@ -22,14 +22,38 @@ export const styles = StyleSheet.create({
     gap: GeneralStyle.spacing.sm,
     justifyContent: 'flex-end',
   },
-  tile: {
+  item: {
     width: '31%',
+    gap: GeneralStyle.spacing.xs,
+  },
+  tile: {
+    width: '100%',
     aspectRatio: 0.78,
     borderRadius: GeneralStyle.radius.md,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: Colors.borderSoft,
     backgroundColor: Colors.white,
+  },
+  imageArea: {
+    flex: 1,
+  },
+  selectFooter: {
+    alignItems: 'center',
+    gap: GeneralStyle.spacing.xs,
+  },
+  selectCaption: {
+    color: Colors.slate,
+    fontSize: 12,
+    textAlign: 'center',
+  },
+  selectCaptionSelected: {
+    color: Colors.goldDark,
+  },
+  hint: {
+    color: Colors.slate,
+    textAlign: 'center',
+    fontSize: 12,
   },
   image: {
     width: '100%',
@@ -51,6 +75,24 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.white,
+  },
+  tileSelected: {
+    borderWidth: 2,
+    borderColor: Colors.premiumLine,
+  },
+  selectButton: {
+    width: GeneralStyle.size.iconSm,
+    height: GeneralStyle.size.iconSm,
+    borderRadius: GeneralStyle.size.iconSm / 2,
+    borderWidth: 1,
+    borderColor: Colors.borderSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.white,
+  },
+  selectButtonSelected: {
+    backgroundColor: Colors.goldWash,
+    borderColor: Colors.premiumLine,
   },
   emptyState: {
     minHeight: 160,

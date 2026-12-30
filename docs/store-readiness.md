@@ -78,8 +78,10 @@ Provide reviewer credentials and explain the roles:
 Create or refresh the store review account with:
 
 ```bash
-npm run seed:reviewer
+npm run seed:reviewer:qa
 ```
+
+Review accounts are created only in QA. Production requires `STORE_REVIEW_PASSWORD` set explicitly and the `CONFIRM_PROD_SEED` authorization (see backend/README.md).
 
 Include backend/API status notes and clarify that the app is a private matchmaking management platform.
 

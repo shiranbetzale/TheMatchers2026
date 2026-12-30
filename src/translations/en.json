@@ -587,5 +587,9 @@
   "editMeeting": "Edit meeting",
   "of": "of",
   "previewImage": "Preview image",
-  "removeImage": "Remove image"
+  "removeImage": "Remove image",
+  "selectForShare": "Select for sharing",
+  "defaultImageLabel": "Default",
+  "setAsDefaultImage": "Set as default",
+  "defaultImageHint": "The picture marked with V is the default and will be shown on the matched candidate's card"
 }

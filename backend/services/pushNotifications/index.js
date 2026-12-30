@@ -11,6 +11,7 @@ const {
   notifyProfileRelationshipStatus,
   notifyRelationshipStatus,
   notifyMeetingReminder,
+  notifyMeetingScheduled,
 } = require('./notifications');
 
 module.exports = {
@@ -22,6 +23,7 @@ module.exports = {
   notifyProfileCreated,
   notifyProfileRelationshipStatus,
   notifyMeetingReminder,
+  notifyMeetingScheduled,
   notifyRelationshipStatus,
   sendPushNotification,
 };

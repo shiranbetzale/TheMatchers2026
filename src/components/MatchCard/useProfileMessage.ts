@@ -12,7 +12,10 @@ const buildShareSection = (
   includeImages = true,
 ) => {
   const cardImages = getCardImages(card);
-  const shareableImages = cardImages.filter(isShareableImageUri);
+  const chosenImage =
+    card.mainImageIndex !== undefined ? cardImages[card.mainImageIndex] : undefined;
+  const imagesToShare = chosenImage ? [chosenImage] : cardImages;
+  const shareableImages = imagesToShare.filter(isShareableImageUri);
   const cardStatus = getCardStatusText(
     card.status,
     card.numOfChildren || 0,

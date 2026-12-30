@@ -1,6 +1,11 @@
 const Match = require('../../models/Match');
 const {requireAuth} = require('../../middleware/auth');
 const {loadProfiles, ensureAccess, hasCompletedMeeting, serializeMatch} = require('./helpers');
+const {
+  getMeetingDateTime,
+  getMeetingSnapshot,
+} = require('../../services/meetingReminders/meetingTime');
+const {sendMeetingScheduledNotification} = require('../../services/meetingReminders');
 
 function trackingRoute(router) {
   router.put(
@@ -53,7 +58,13 @@ function trackingRoute(router) {
           match.offeredAt = new Date();
         }
 
-        if (Object.prototype.hasOwnProperty.call(req.body, 'meetingStatus')) {
+        const hasMeetingUpdate = Object.prototype.hasOwnProperty.call(
+          req.body,
+          'meetingStatus',
+        );
+        const previousMeetingSnapshot = getMeetingSnapshot(match);
+
+        if (hasMeetingUpdate) {
           const isBusy = req.body.meetingStatus === 'busy';
           match.meetingStatus = isBusy ? 'busy' : 'available';
           match.meetingDate = isBusy ? req.body.meetingDate || '' : '';
@@ -63,6 +74,28 @@ function trackingRoute(router) {
         }
 
         await match.save();
+
+        const isMeetingScheduledNow =
+          hasMeetingUpdate &&
+          match.meetingStatus === 'busy' &&
+          getMeetingSnapshot(match) !== previousMeetingSnapshot &&
+          Boolean(getMeetingDateTime(match));
+
+        if (isMeetingScheduledNow) {
+          // Participants are the two profiles; the view names the other one.
+          await sendMeetingScheduledNotification(
+            {
+              id: candidate.id,
+              fullName: candidate.fullName,
+              partnerName: matchWith.fullName,
+              meetingStatus: match.meetingStatus,
+              meetingDate: match.meetingDate,
+              meetingTime: match.meetingTime,
+              meetingLocation: match.meetingLocation,
+            },
+            [candidate, matchWith],
+          );
+        }
 
         res.json({match: serializeMatch(match)});
       } catch (error) {

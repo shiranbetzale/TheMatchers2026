@@ -4,24 +4,32 @@ Endpoints:
 - GET /health -> returns JSON { status: 'ok', timestamp }
 - POST /api/notifications/device-token -> stores the current user's FCM token
 
-Run locally:
+Environments:
+- The server requires `APP_ENV=qa` or `APP_ENV=prod`. Any other value, including `local` or unset, refuses to start, so local runs never reach production.
+- Settings load from `backend/.env.qa` or `backend/.env.prod` (gitignored). Variables already set in the process environment (e.g. on Render) take precedence.
+- Startup validates the Firebase config before accepting requests: `FIREBASE_PROJECT_ID` must match `APP_ENV`, `FIREBASE_STORAGE_BUCKET` must belong to that project, and the service account must belong to it too. Any mismatch or missing value exits with an error.
+
+Run locally (from the repo root):
 
 ```bash
-node backend/server.js
+npm run server:qa     # APP_ENV=qa, reads backend/.env.qa
+npm run server:prod   # APP_ENV=prod, reads backend/.env.prod
 ```
 
-Or from the repo root after adding the script:
-
-```bash
-npm run start:backend
-```
+Seed and maintenance scripts:
+- Every script requires `APP_ENV=qa` or `APP_ENV=prod` and loads only `backend/.env.<APP_ENV>`. The shared `backend/.env` is never read.
+- Each script validates the Firebase project, bucket and service account (same rules as the server) before any database access.
+- Scripts: `seed:admin:<env>`, `seed:reviewer:<env>`, `push:demo:<env>`. Example: `npm run seed:admin:qa`.
+- Production runs (`APP_ENV=prod`) are blocked unless the command also sets `CONFIRM_PROD_SEED=thematchers-39ff5`, for example `CONFIRM_PROD_SEED=thematchers-39ff5 npm run seed:admin:prod`. The variable must come from the command line, not from a file.
+- Production store review seeding also requires `STORE_REVIEW_PASSWORD`; there is no default password for prod.
+- Scripts print messages and results only. They never print passwords, service account values or device tokens.
 
 Push notifications:
 - Add Firebase service account credentials through `FIREBASE_SERVICE_ACCOUNT_JSON` or `GOOGLE_APPLICATION_CREDENTIALS`.
 - Image uploads use the same Firebase service account credentials and `FIREBASE_STORAGE_BUCKET`.
 - On Render, prefer `FIREBASE_SERVICE_ACCOUNT_JSON_BASE64` because raw JSON environment values are easy to break with quoting/newlines.
 - Add the app Firebase config files locally:
-  - Android: `android/app/google-services.json`
+  - Android: `android/app/src/<flavor>/google-services.json` (`qa` or `prod`)
   - iOS: `ios/GoogleService-Info.plist`, then run `pod install` in `ios/`
 - The server sends pushes when a profile is created and when a match status changes to `engaged` or `married`.
 

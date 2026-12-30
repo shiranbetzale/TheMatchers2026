@@ -12,7 +12,7 @@ import {RootStackParamList} from '../MainStackNavigation/MainStackNavigation.typ
 import {useLanguage} from '../../utils/LanguageProvider';
 
 const CustomMenu = (props: CustomMenuType) => {
-  const {isBackHidden = false, onPressMenu} = props;
+  const {headerAction, isBackHidden = false, onPressMenu} = props;
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>();
   const {isRTL, t} = useLanguage();
 
@@ -36,7 +36,11 @@ const CustomMenu = (props: CustomMenuType) => {
           customStyle={styles.title}
         />
       </View>
-      <View style={styles.sideSlot}>
+      <View
+        style={[
+          styles.sideSlot,
+          isRTL ? styles.sideSlotStart : styles.sideSlotEnd,
+        ]}>
         {!isBackHidden && (
           <CustomButton
             accessibilityLabel={t('back')}
@@ -51,6 +55,7 @@ const CustomMenu = (props: CustomMenuType) => {
             }
           />
         )}
+        {headerAction}
       </View>
     </View>
   );

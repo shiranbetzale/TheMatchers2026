@@ -1,25 +1,33 @@
-const path = require('path');
-require('dotenv').config({path: path.join(__dirname, '..', '.env')});
-const {connectToDatabase} = require('../config/db');
 const User = require('../models/User');
+const {
+  loadScriptEnvironment,
+  connectVerifiedDatabase,
+  runScriptCli,
+} = require('./lib/scriptEnv');
 
 const normalizePhone = value => String(value || '').replace(/\D/g, '');
 
-const admin = {
-  fullName: process.env.ADMIN_FULL_NAME,
-  phone: normalizePhone(process.env.ADMIN_PHONE),
-  email: process.env.ADMIN_EMAIL,
-  password: process.env.ADMIN_PASSWORD,
-};
+function readAdminInput(env) {
+  return {
+    fullName: env.ADMIN_FULL_NAME,
+    phone: normalizePhone(env.ADMIN_PHONE),
+    email: env.ADMIN_EMAIL,
+    password: env.ADMIN_PASSWORD,
+  };
+}
 
-async function seedAdmin() {
+// Run through `npm run seed:admin:qa` or `npm run seed:admin:prod` only.
+async function seedAdmin({env = process.env, backendDir} = {}) {
+  const appEnv = loadScriptEnvironment({env, backendDir});
+  const admin = readAdminInput(env);
+
   if (!admin.fullName || !admin.phone || !admin.email || !admin.password) {
     throw new Error(
       'ADMIN_FULL_NAME, ADMIN_PHONE, ADMIN_EMAIL and ADMIN_PASSWORD are required',
     );
   }
 
-  await connectToDatabase();
+  await connectVerifiedDatabase(appEnv);
 
   const user = await User.findOne({
     $or: [{phone: admin.phone}, {email: admin.email.toLowerCase()}],
@@ -42,11 +50,13 @@ async function seedAdmin() {
 
   await adminUser.save();
 
-  console.log(`Admin user is ready: ${admin.phone}`);
+  console.log(`Admin user is ready in ${appEnv}: ${admin.phone}`);
+
+  return {appEnv};
 }
 
-seedAdmin()
-  .catch(error => {
-    console.error('Failed to seed admin user', error);
-    process.exitCode = 1;
-  });
+if (require.main === module) {
+  runScriptCli(() => seedAdmin(), 'Failed to seed admin user');
+}
+
+module.exports = {seedAdmin, readAdminInput, normalizePhone};
