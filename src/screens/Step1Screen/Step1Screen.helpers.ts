@@ -1,10 +1,24 @@
-export const hasCandidateInput = (values: Record<string, string>) =>
+const IGNORED_INPUT_KEYS = new Set(['phone', 'matcherPhone']);
+
+// True when the candidate has typed or chosen something that differs from the
+// new-candidate defaults. Default values (such as gender 'male') are not input,
+// and phone numbers are handled separately, so neither blocks a draft restore.
+export const hasCandidateInput = (
+  values: Record<string, string>,
+  defaults: Record<string, string> = {},
+) =>
   Object.entries(values).some(([key, value]) => {
-    if (key === 'phone' || key.endsWith('OptionId')) {
+    if (IGNORED_INPUT_KEYS.has(key) || key.endsWith('OptionId')) {
       return false;
     }
 
-    return String(value || '').trim().length > 0;
+    const text = String(value ?? '').trim();
+
+    if (!text) {
+      return false;
+    }
+
+    return text !== String(defaults[key] ?? '').trim();
   });
 
 export const getGenderDependentResetValues = () => ({

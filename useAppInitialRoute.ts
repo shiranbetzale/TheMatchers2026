@@ -16,6 +16,7 @@ import {
   setMonitoringUser,
 } from './src/services/monitoring';
 import {Route} from './navigationRef';
+import {getHomeRouteName} from './src/services/postLoginRoute';
 
 export const useAppInitialRoute = () => {
   const [initialRoute, setInitialRoute] = useState<Route | null>(null);
@@ -49,7 +50,7 @@ export const useAppInitialRoute = () => {
       return 'Login';
     }
 
-    return sessionRole === 'user' ? 'Wizard' : 'MainScreen';
+    return getHomeRouteName(sessionRole);
   }, [setupMonitoringUser]);
 
   useEffect(() => {

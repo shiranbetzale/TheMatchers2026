@@ -3,29 +3,19 @@ import {getSessionUser} from './session';
 
 export type WizardDraftValues = Record<string, string>;
 
+// A draft belongs to the signed-in account, not to a phone number: several
+// candidates may share one phone, and a phone match must never mix them up.
 const DRAFT_PREFIX = 'candidateWizardDraft:';
 
-const normalizePhone = (phone?: string) => String(phone || '').replace(/\D/g, '');
-
-const getDraftPhone = async (phone?: string) => {
-  const explicitPhone = normalizePhone(phone);
-
-  if (explicitPhone) {
-    return explicitPhone;
-  }
-
+const getDraftKey = async () => {
   const sessionUser = await getSessionUser();
-  return normalizePhone(sessionUser?.phone);
+  const userId = String(sessionUser?.id || '').trim();
+
+  return userId ? `${DRAFT_PREFIX}${userId}` : '';
 };
 
-const getDraftKey = async (phone?: string) => {
-  const draftPhone = await getDraftPhone(phone);
-
-  return draftPhone ? `${DRAFT_PREFIX}${draftPhone}` : '';
-};
-
-export const loadCandidateWizardDraft = async (phone?: string) => {
-  const draftKey = await getDraftKey(phone);
+export const loadCandidateWizardDraft = async () => {
+  const draftKey = await getDraftKey();
 
   if (!draftKey) {
     return null;
@@ -50,27 +40,20 @@ export const loadCandidateWizardDraft = async (phone?: string) => {
   }
 };
 
-export const saveCandidateWizardDraft = async (
-  values: WizardDraftValues,
-  phone?: string,
-) => {
-  const draftKey = await getDraftKey(phone || values.phone);
+// The wizard keeps the whole form, so a save replaces the draft. Merging would
+// carry fields of a previous candidate into the next one.
+export const saveCandidateWizardDraft = async (values: WizardDraftValues) => {
+  const draftKey = await getDraftKey();
 
   if (!draftKey) {
     return;
   }
 
-  const currentDraft = (await loadCandidateWizardDraft(phone || values.phone)) || {};
-  const nextDraft = {
-    ...currentDraft,
-    ...values,
-  };
-
-  await AsyncStorage.setItem(draftKey, JSON.stringify(nextDraft));
+  await AsyncStorage.setItem(draftKey, JSON.stringify(values));
 };
 
-export const clearCandidateWizardDraft = async (phone?: string) => {
-  const draftKey = await getDraftKey(phone);
+export const clearCandidateWizardDraft = async () => {
+  const draftKey = await getDraftKey();
 
   if (draftKey) {
     await AsyncStorage.removeItem(draftKey);

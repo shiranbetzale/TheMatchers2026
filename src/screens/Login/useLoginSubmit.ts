@@ -1,10 +1,11 @@
 import {AxiosError} from 'axios';
-import {CommonActions} from '@react-navigation/native';
 import {Platform} from 'react-native';
 import {useLanguage} from '../../utils/LanguageProvider';
 import {useMessage} from '../../utils/MessageProvider';
 import {loginWithPassword, sendCandidateCode} from '../../services/auth';
 import {registerForPushNotifications} from '../../services/pushNotifications';
+import {getSessionRole} from '../../services/session';
+import {resetToHomeRoute} from '../../services/postLoginRoute';
 import {startLoading, stopLoading} from '../../services/api.loader';
 import {
   getFirebasePhoneErrorKey,
@@ -151,16 +152,7 @@ export const useLoginSubmit = (
       setPassword('');
       setMatchmakerCode('');
 
-      navigation.dispatch(
-        CommonActions.reset({
-          index: 0,
-          routes: [
-            {
-              name: 'MainScreen',
-            },
-          ],
-        }),
-      );
+      resetToHomeRoute(navigation, await getSessionRole());
     } catch (err) {
       const error = err as AxiosError<{message?: string}>;
       const isCandidateLoginAttempt =

@@ -17,9 +17,10 @@ const Step1Screen = (props: WizardStepComponentProps) => {
     onChangeMany,
     headerAction,
     isRestoring = false,
+    isEditMode = false,
   } = props;
 
-  useStep1DraftSync({values, onChange, onChangeMany});
+  useStep1DraftSync({values, onChange, onChangeMany, isEnabled: !isEditMode});
 
   const getStatusOptionsForField = (
     field: FormField,

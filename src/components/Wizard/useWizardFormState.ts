@@ -12,17 +12,17 @@ import {
   normalizeWizardFieldValue,
 } from '../../utils/formCompletion';
 import {RootStackParamList} from '../MainStackNavigation/MainStackNavigation.type';
+import {getSessionUser} from '../../services/session';
 import {Option} from '../../utils/FormFields.type';
-import api from '../../services/api';
 import {WizardFormValues, WizardStep} from './Wizard.type';
 import {
   applyCandidateRangeDefaults,
   clearRelationshipValues,
   getAllWizardFields,
   getInitialWizardValues,
+  getNewCandidateDefaultValues,
   getProfileId,
   getWizardValuesFromCard,
-  normalizePhone,
   validateWizardValues,
 } from './Wizard.helpers';
 import {useWizardProfileSync} from './useWizardProfileSync';
@@ -60,6 +60,8 @@ export const useWizardFormState = () => {
         : {}),
     }),
   );
+  // The signed-in account's phone, used to prefill a new candidate's phone.
+  const [accountPhone, setAccountPhone] = useState('');
   const [fieldErrors, setFieldErrors] = useState<WizardFormValues>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [profilesCache, setProfilesCache] = useState<any[]>([]);
@@ -68,13 +70,16 @@ export const useWizardFormState = () => {
   const currentStep =
     wizardSteps.find(step => step.id === wizardStep) ?? wizardSteps[0];
 
+  // Every candidate starts empty. The account phone is prefilled again, as for
+  // the first candidate, and the candidate may replace it.
   const resetForAnotherCandidate = () => {
     setWizardStep(1);
     setSubmitErrorKey(null);
     setFieldErrors({});
     setFormValues(
       applyCandidateRangeDefaults({
-        ...getInitialWizardValues(getAllWizardFields()),
+        ...getNewCandidateDefaultValues(),
+        ...(accountPhone ? {phone: accountPhone} : {}),
         ...(routeParams?.matchmakerPhone
           ? {matcherPhone: routeParams.matchmakerPhone}
           : {}),
@@ -82,20 +87,19 @@ export const useWizardFormState = () => {
     );
   };
 
-  useWizardProfileSync({
-    routeParams,
-    isEditMode,
-    shouldRestoreToAvailable,
-    routeEditProfileId,
-    editProfileId,
-    setWizardStep,
-    setSubmitErrorKey,
-    setFieldErrors,
-    setFormValues,
-    setLoadedEditProfileId,
-    setProfilesCache,
-    setMatchmakerOptions,
-  });
+  useEffect(() => {
+    let isMounted = true;
+
+    getSessionUser().then(sessionUser => {
+      if (isMounted) {
+        setAccountPhone(String(sessionUser?.phone || '').trim());
+      }
+    });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     setFieldErrors(validateWizardValues(formValues));
@@ -155,56 +159,30 @@ export const useWizardFormState = () => {
     });
   };
 
+  useWizardProfileSync({
+    routeParams,
+    accountPhone,
+    isEditMode,
+    shouldRestoreToAvailable,
+    routeEditProfileId,
+    editProfileId,
+    setWizardStep,
+    setSubmitErrorKey,
+    setFieldErrors,
+    setFormValues,
+    setLoadedEditProfileId,
+    setProfilesCache,
+    setMatchmakerOptions,
+  });
+
+  // Children can share a phone number, so the save always targets the profile
+  // id the wizard was opened with. A phone match could update the wrong child.
   const resolveEditProfileIdForSave = async () => {
     if (!isEditMode) {
       return '';
     }
 
-    if (editProfileId) {
-      return editProfileId;
-    }
-
-    const profilePhone = normalizePhone(
-      formValues.phone || routeParams?.card?.phone,
-    );
-
-    if (!profilePhone) {
-      return '';
-    }
-
-    const cachedProfile = profilesCache.find(
-      (profile: any) => normalizePhone(profile.phone) === profilePhone,
-    );
-    const cachedProfileId = getProfileId(cachedProfile);
-
-    if (cachedProfileId) {
-      setLoadedEditProfileId(cachedProfileId);
-      return cachedProfileId;
-    }
-
-    const [activeProfilesResponse, archivedProfilesResponse] =
-      await Promise.all([
-        api.get('/api/profiles'),
-        api.get('/api/profiles', {params: {status: 'archived'}}),
-      ]);
-    const activeProfiles = Array.isArray(activeProfilesResponse.data?.profiles)
-      ? activeProfilesResponse.data.profiles
-      : [];
-    const archivedProfiles = Array.isArray(
-      archivedProfilesResponse.data?.profiles,
-    )
-      ? archivedProfilesResponse.data.profiles
-      : [];
-    const matchedProfile = [...activeProfiles, ...archivedProfiles].find(
-      (profile: any) => normalizePhone(profile.phone) === profilePhone,
-    );
-    const matchedProfileId = getProfileId(matchedProfile);
-
-    if (matchedProfileId) {
-      setLoadedEditProfileId(matchedProfileId);
-    }
-
-    return matchedProfileId;
+    return editProfileId;
   };
 
   const goToStep = (step: number) => {
