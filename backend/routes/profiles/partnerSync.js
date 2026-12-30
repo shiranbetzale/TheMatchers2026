@@ -1,15 +1,32 @@
 const Profile = require('../../models/Profile');
-const {normalizeName, getProfileName} = require('./helpers');
+const {
+  normalizeName,
+  getProfileName,
+  canManageMatchPair,
+} = require('./helpers');
 
-async function resolvePartnerProfile(profile) {
+// Partner synchronization changes two profiles. Every change is staged in the
+// request's ProfileWriteSet and committed as one batch. `context` is
+// {user, writes}. Each partner is changed only when the acting user may manage
+// the pair. A change that needs a partner, but cannot find an authorized one,
+// is refused with an explicit error. It is never applied to one profile alone.
+
+function partnerSyncError(message, code, status) {
+  const error = new Error(message);
+  error.status = status;
+  error.code = code;
+  return error;
+}
+
+async function resolvePartnerProfile(profile, {user, writes}) {
   if (!profile || profile.partnerOutsideApp) {
     return null;
   }
 
   if (profile.partnerProfileId) {
-    const partner = await Profile.findById(profile.partnerProfileId);
+    const partner = await writes.load(profile.partnerProfileId);
 
-    if (partner) {
+    if (partner && canManageMatchPair(user, profile, partner)) {
       return partner;
     }
   }
@@ -22,21 +39,44 @@ async function resolvePartnerProfile(profile) {
 
   const profiles = await Profile.find({});
 
-  return (
-    profiles.find(
-      item =>
-        String(item.id) !== String(profile.id) &&
-        normalizeName(getProfileName(item)) === partnerName,
-    ) || null
+  for (const item of profiles) {
+    if (
+      String(item.id) !== String(profile.id) &&
+      normalizeName(getProfileName(item)) === partnerName &&
+      canManageMatchPair(user, profile, item)
+    ) {
+      return writes.register(item);
+    }
+  }
+
+  return null;
+}
+
+// A relationship or a busy meeting names a partner. When the partner is not in
+// the app, the profile says so (partnerOutsideApp). Otherwise an authorized
+// partner must exist, or the change is refused.
+function assertPartnerResolved(profile, partner, reason) {
+  if (partner || profile.partnerOutsideApp || !profile.partnerName) {
+    return;
+  }
+
+  throw partnerSyncError(
+    `The partner profile for this ${reason} could not be found or is not accessible`,
+    'partner_sync_required',
+    409,
   );
 }
 
-async function syncPartnerRelationship(profile, relationshipStatus) {
+async function syncPartnerRelationship(profile, relationshipStatus, context) {
   if (relationshipStatus !== 'engaged' && relationshipStatus !== 'married') {
     return null;
   }
 
-  const partner = await resolvePartnerProfile(profile);
+  const {writes} = context;
+  writes.register(profile);
+
+  const partner = await resolvePartnerProfile(profile, context);
+  assertPartnerResolved(profile, partner, 'relationship');
 
   if (!partner) {
     return null;
@@ -53,17 +93,72 @@ async function syncPartnerRelationship(profile, relationshipStatus) {
   if (!profile.partnerProfileId) {
     profile.partnerProfileId = partner.id;
     profile.partnerOutsideApp = false;
-    await profile.save();
   }
 
-  await partner.save();
   return partner;
 }
 
-async function syncPartnerMeeting(profile, previousPartner = null) {
+// Clears the link from both sides, for a profile that is restored or unarchived.
+// The partner that was archived by this relationship is made active again.
+// A partner the acting user may not manage is refused, so no one-sided change
+// is left behind.
+async function unlinkPartner(
+  profile,
+  context,
+  previousPartnerId = profile.partnerProfileId,
+) {
+  const {user, writes} = context;
+  writes.register(profile);
+
+  if (!previousPartnerId) {
+    return null;
+  }
+
+  const partner = await writes.load(previousPartnerId);
+
+  if (!partner || String(partner.partnerProfileId || '') !== String(profile.id)) {
+    return null;
+  }
+
+  if (!canManageMatchPair(user, profile, partner)) {
+    throw partnerSyncError(
+      'Partner profile is not accessible to this account',
+      'partner_forbidden',
+      403,
+    );
+  }
+
+  if (
+    partner.status === 'archived' &&
+    (partner.archivedReason === 'engaged' || partner.archivedReason === 'married')
+  ) {
+    partner.status = 'active';
+    partner.archivedReason = '';
+    partner.relationshipStatus = '';
+  }
+
+  partner.partnerName = '';
+  partner.partnerProfileId = '';
+  partner.partnerOutsideApp = false;
+  partner.collaborationMatchmaker = '';
+  partner.relationshipNotifiedStatus = '';
+  partner.relationshipNotifiedAt = undefined;
+
+  return partner;
+}
+
+async function syncPartnerMeeting(profile, previousPartner, context) {
+  const {writes} = context;
+  writes.register(profile);
+
   const meetingStatus = String(profile.meetingStatus || 'available');
   const isBusy = meetingStatus === 'busy';
-  const currentPartner = await resolvePartnerProfile(profile);
+  const currentPartner = await resolvePartnerProfile(profile, context);
+
+  if (isBusy) {
+    assertPartnerResolved(profile, currentPartner, 'meeting');
+  }
+
   const partnerChanged =
     previousPartner &&
     (!currentPartner || String(previousPartner.id) !== String(currentPartner.id));
@@ -81,7 +176,6 @@ async function syncPartnerMeeting(profile, previousPartner = null) {
     previousPartner.meetingReminderDaySentAt = undefined;
     previousPartner.meetingReminderHourFor = '';
     previousPartner.meetingReminderHourSentAt = undefined;
-    await previousPartner.save();
   }
 
   const partner = currentPartner || (!isBusy ? previousPartner : null);
@@ -105,12 +199,9 @@ async function syncPartnerMeeting(profile, previousPartner = null) {
   partner.meetingReminderHourFor = '';
   partner.meetingReminderHourSentAt = undefined;
 
-  await partner.save();
-
   if (isBusy && !profile.partnerProfileId) {
     profile.partnerProfileId = partner.id;
     profile.partnerOutsideApp = false;
-    await profile.save();
   }
 
   return partner;
@@ -120,4 +211,5 @@ module.exports = {
   resolvePartnerProfile,
   syncPartnerRelationship,
   syncPartnerMeeting,
+  unlinkPartner,
 };

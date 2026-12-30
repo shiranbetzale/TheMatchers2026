@@ -1,3 +1,4 @@
+const {getFirestore} = require('../../config/firebase');
 const FirestoreQuery = require('./FirestoreQuery');
 const {sanitizeData, normalizeValue, toMillis, createDuplicateError, isMatch} = require('./utils');
 
@@ -57,6 +58,41 @@ function createCrudStatics(options) {
       await ref.set(nextData, {merge: true});
       Object.assign(document, nextData, {_id: ref.id});
       return document;
+    },
+
+    // Updates existing documents and deletes others in ONE Firestore batch, so
+    // either every change is applied or none is. `batch.update` fails for a
+    // missing document, which fails the whole batch. Documents are never
+    // created here: only `create()` creates them.
+    async _writeDocuments({saves = [], removes = []} = {}) {
+      const now = new Date();
+      const batch = getFirestore().batch();
+      const written = saves.map(document => {
+        const data = sanitizeData({...document});
+        delete data.constructorModel;
+
+        const id = data._id;
+        delete data._id;
+
+        if (!id) {
+          throw new Error('_writeDocuments only updates existing documents');
+        }
+
+        const nextData = {...data, updatedAt: now};
+        batch.update(this.collection.doc(String(id)), nextData);
+        return {document, nextData, id: String(id)};
+      });
+
+      removes.forEach(id => {
+        batch.delete(this.collection.doc(String(id)));
+      });
+
+      await batch.commit();
+
+      written.forEach(({document, nextData, id}) => {
+        Object.assign(document, nextData, {_id: id});
+      });
+      return saves;
     },
 
     async create(data) {
