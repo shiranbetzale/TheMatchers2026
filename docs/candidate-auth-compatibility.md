@@ -20,7 +20,7 @@ Written for: engineers and release managers deciding how to ship the backend and
 | Candidate login, Firebase SMS succeeds | Works. It uses `verify-firebase`, which is unchanged. |
 | Candidate login, Firebase SMS fails, fallback to `verify-code` | Fails. The endpoint returns `404`. |
 | Store-review candidate login (`0500000099`) | Stops working until that number is registered as a Firebase test phone number in production. |
-| E2E builds that use the fixed code `123456` | Fail. New E2E runs need `E2E_CANDIDATE_TEST_CODE`. |
+| E2E builds that use the former fixed test code | Fail. New E2E runs need `E2E_CANDIDATE_TEST_CODE`. |
 | Voice verification in older builds | Keeps working while the Twilio environment variables are set. |
 | Matchmaker login | Unchanged. |
 

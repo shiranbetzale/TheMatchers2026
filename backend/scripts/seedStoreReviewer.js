@@ -7,16 +7,10 @@ const {
 
 const normalizePhone = value => String(value || '').replace(/\D/g, '');
 
-// The well-known QA review password is only a default for QA. Production must
-// set STORE_REVIEW_PASSWORD explicitly.
-const QA_DEFAULT_PASSWORD = '123456';
-
-function readReviewerInput(env, appEnv) {
-  let password = env.STORE_REVIEW_PASSWORD;
-
-  if (!password && appEnv === 'qa') {
-    password = QA_DEFAULT_PASSWORD;
-  }
+// The reviewer password is never stored in the repository. Every environment
+// must provide STORE_REVIEW_PASSWORD (for example from a secure secret store).
+function readReviewerInput(env) {
+  const password = env.STORE_REVIEW_PASSWORD;
 
   return {
     fullName: env.STORE_REVIEW_FULL_NAME || 'Store Review User',
@@ -30,7 +24,7 @@ function readReviewerInput(env, appEnv) {
 // Run through `npm run seed:reviewer:qa` or `npm run seed:reviewer:prod` only.
 async function seedStoreReviewer({env = process.env, backendDir} = {}) {
   const appEnv = loadScriptEnvironment({env, backendDir});
-  const reviewer = readReviewerInput(env, appEnv);
+  const reviewer = readReviewerInput(env);
 
   if (!reviewer.fullName || !reviewer.phone || !reviewer.email || !reviewer.password) {
     throw new Error(
@@ -74,4 +68,4 @@ if (require.main === module) {
   runScriptCli(() => seedStoreReviewer(), 'Failed to seed store review user');
 }
 
-module.exports = {seedStoreReviewer, readReviewerInput, QA_DEFAULT_PASSWORD};
+module.exports = {seedStoreReviewer, readReviewerInput};

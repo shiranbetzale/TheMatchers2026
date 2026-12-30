@@ -21,7 +21,7 @@ Seed and maintenance scripts:
 - Each script validates the Firebase project, bucket and service account (same rules as the server) before any database access.
 - Scripts: `seed:admin:<env>`, `seed:reviewer:<env>`, `push:demo:<env>`. Example: `npm run seed:admin:qa`.
 - Production runs (`APP_ENV=prod`) are blocked unless the command also sets `CONFIRM_PROD_SEED=thematchers-39ff5`, for example `CONFIRM_PROD_SEED=thematchers-39ff5 npm run seed:admin:prod`. The variable must come from the command line, not from a file.
-- Production store review seeding also requires `STORE_REVIEW_PASSWORD`; there is no default password for prod.
+- Store review seeding requires `STORE_REVIEW_PASSWORD` in every environment; there is no built-in default password. Keep the value in your secret store.
 - Scripts print messages and results only. They never print passwords, service account values or device tokens.
 
 Push notifications:

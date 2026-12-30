@@ -22,13 +22,12 @@ describe('useNotificationConsent', () => {
     const {result} = await renderHook(() => useNotificationConsent(false));
 
     await waitFor(() => expect(result.current.isRequired).toBe(true));
-    expect(result.current.canSubmit).toBe(false);
 
     await act(async () => {
       result.current.toggle();
     });
 
-    expect(result.current.canSubmit).toBe(true);
+    expect(result.current.checked).toBe(true);
     expect(mockSave).not.toHaveBeenCalled();
 
     await act(async () => {
@@ -56,6 +55,5 @@ describe('useNotificationConsent', () => {
 
     await waitFor(() => expect(mockHas).toHaveBeenCalledWith(true));
     expect(result.current.isRequired).toBe(false);
-    expect(result.current.canSubmit).toBe(true);
   });
 });

@@ -69,7 +69,7 @@ Expected Play Data Safety categories:
 
 Provide reviewer credentials and explain the roles:
 
-- Store review matchmaker/admin: `0500000099` / `123456`.
+- Store review matchmaker/admin: phone `0500000099`, password from the secure store (`STORE_REVIEW_PASSWORD`). Enter the password in the App Store Connect review notes at submission time; do not write it in this repository.
 - Store review candidate: phone `0500000099`, matchmaker phone `0500000099`. The candidate signs in through Firebase phone auth, so the number must be registered as a Firebase test phone number in the production project (Authentication > Sign-in method > Phone > phone numbers for testing) with a fixed code. Enter that code in the App Store Connect review notes. Without this registration, reviewers cannot complete the candidate login.
 - Admin: can manage users, cards, logs, statistics, contact requests.
 - Matchmaker: can manage assigned cards and matches.
@@ -81,7 +81,7 @@ Create or refresh the store review account with:
 npm run seed:reviewer:qa
 ```
 
-Review accounts are created only in QA. Production requires `STORE_REVIEW_PASSWORD` set explicitly and the `CONFIRM_PROD_SEED` authorization (see backend/README.md).
+Review accounts are created only in QA. Every environment requires `STORE_REVIEW_PASSWORD` set explicitly, and production also requires the `CONFIRM_PROD_SEED` authorization (see backend/README.md).
 
 Include backend/API status notes and clarify that the app is a private matchmaking management platform.
 

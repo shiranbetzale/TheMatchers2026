@@ -152,7 +152,7 @@ export const LEGAL_CONTENT: Record<
         },
         {
           type: 'paragraph',
-          text: 'האפליקציה עשויה לשלוח התראות (Push) על שידוכים, פגישות, הודעות ועדכוני מערכת. בעת ההתחברות תתבקשו לאשר קבלת התראות, והאישור הוא תנאי להמשך ההתחברות. ניתן לשנות את הרשאות ההתראות בהגדרות המכשיר, ושינוי ההרשאות עשוי להשפיע על קבלת העדכונים.',
+          text: 'האפליקציה עשויה לשלוח התראות (Push) על שידוכים, פגישות, הודעות ועדכוני מערכת. קבלת התראות היא אופציונלית: ניתן לסמן הסכמה בעת ההתחברות, אך אין חובה לעשות זאת. ניתן להשתמש באפליקציה גם אם לא סימנתם הסכמה, או אם דחיתם את הרשאת ההתראות בהגדרות המכשיר. ללא התראות, עדכונים עשויים להגיע באיחור או לא להגיע כלל. ניתן לשנות את הרשאות ההתראות בהגדרות המכשיר בכל עת.',
           contact: false,
         },
         {
@@ -308,7 +308,7 @@ export const LEGAL_CONTENT: Record<
         },
         {
           type: 'paragraph',
-          text: 'The Application may send push notifications about matches, meetings, messages, and system updates. When you sign in you are asked to agree to receive notifications, and this agreement is required to continue signing in. You can change notification permissions in your device settings, which may affect the updates you receive.',
+          text: 'The Application may send push notifications about matches, meetings, messages, and system updates. Receiving notifications is optional: you may tick the consent box when signing in, but you are not required to. You can use the Application even if you did not agree or if you denied notification permission in your device settings. Without notifications, updates may arrive late or not at all. You can change notification permissions in your device settings at any time.',
           contact: false,
         },
         {

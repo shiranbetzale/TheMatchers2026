@@ -38,7 +38,6 @@ const {seedAdmin} = require('./seedAdmin');
 const {
   seedStoreReviewer,
   readReviewerInput,
-  QA_DEFAULT_PASSWORD,
 } = require('./seedStoreReviewer');
 const {sendDemoPush} = require('./sendDemoPush');
 
@@ -226,9 +225,18 @@ describe('seedAdmin environment isolation', () => {
 });
 
 describe('seedStoreReviewer environment isolation', () => {
-  test('uses the well-known password only for QA', () => {
-    expect(readReviewerInput({}, 'qa').password).toBe(QA_DEFAULT_PASSWORD);
-    expect(readReviewerInput({}, 'prod').password).toBeUndefined();
+  test('never falls back to a built-in reviewer password', () => {
+    expect(readReviewerInput({}).password).toBeUndefined();
+    expect(readReviewerInput({STORE_REVIEW_PASSWORD: REVIEW_PASSWORD}).password).toBe(
+      REVIEW_PASSWORD,
+    );
+  });
+
+  test('QA also requires STORE_REVIEW_PASSWORD and does not connect without it', async () => {
+    await expect(seedStoreReviewer({env: {APP_ENV: 'qa'}, backendDir})).rejects.toThrow(
+      /STORE_REVIEW_PASSWORD are required/,
+    );
+    expect(connectToDatabase).not.toHaveBeenCalled();
   });
 
   test('production requires an explicit STORE_REVIEW_PASSWORD and does not connect without it', async () => {
@@ -265,13 +273,16 @@ describe('seedStoreReviewer environment isolation', () => {
     expect(User.findOne).not.toHaveBeenCalled();
   });
 
-  test('seeds QA with the default password and never prints it', async () => {
-    const result = await seedStoreReviewer({env: {APP_ENV: 'qa'}, backendDir});
+  test('seeds QA with the password from the environment and never prints it', async () => {
+    const result = await seedStoreReviewer({
+      env: {APP_ENV: 'qa', STORE_REVIEW_PASSWORD: REVIEW_PASSWORD},
+      backendDir,
+    });
 
     expect(result).toEqual({appEnv: 'qa'});
     const created = User.mock.instances[0];
-    expect(created.setPassword).toHaveBeenCalledWith(QA_DEFAULT_PASSWORD);
-    expect(allLogOutput()).not.toContain(QA_DEFAULT_PASSWORD);
+    expect(created.setPassword).toHaveBeenCalledWith(REVIEW_PASSWORD);
+    expect(allLogOutput()).not.toContain(REVIEW_PASSWORD);
   });
 });
 

@@ -50,7 +50,5 @@ export const useNotificationConsent = (isMatchmaker: boolean) => {
     checked,
     toggle,
     persistAfterAuth,
-    canSubmit:
-      alreadyAccepted === true || (alreadyAccepted === false && checked),
   };
 };

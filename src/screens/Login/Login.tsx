@@ -149,7 +149,7 @@ const Login = () => {
                 <CustomButton
                   text="login"
                   onPress={handleLoginApp}
-                  isDisabled={isSubmitting || !notificationConsent.canSubmit}
+                  isDisabled={isSubmitting}
                   customStyle={styles.loginButton}
                   customTextStyle={styles.loginButtonText}
                 />
