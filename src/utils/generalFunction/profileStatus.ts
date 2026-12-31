@@ -113,9 +113,11 @@ const getGenderedStatusKey = (status: string, gender: unknown) => {
 };
 
 export const getProfileCardStatus = (profile: BackendProfile) => {
-  const status = normalizeProfileStatus(
-    profile.maritalStatus || profile.familyStatus || profile.status,
-  );
+  // The first field that holds a marital status; `active` and `archived` do not.
+  const status =
+    normalizeProfileStatus(profile.maritalStatus) ||
+    normalizeProfileStatus(profile.familyStatus) ||
+    normalizeProfileStatus(profile.status);
 
   if (status) {
     return status;

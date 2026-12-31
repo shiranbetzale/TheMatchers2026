@@ -29,9 +29,10 @@ export const mapProfileToCard = (profile: BackendProfile): MatchCardType => {
     age: parsePositiveNumber(profile.age),
     height: height ? String(height) : '',
     status: getProfileCardStatus(profile),
-    maritalStatus: normalizeProfileStatus(
-      profile.maritalStatus || profile.familyStatus || profile.status,
-    ),
+    maritalStatus:
+      normalizeProfileStatus(profile.maritalStatus) ||
+      normalizeProfileStatus(profile.familyStatus) ||
+      normalizeProfileStatus(profile.status),
     images: normalizedImages.length
       ? normalizedImages
       : [getDefaultProfileImage(gender)],

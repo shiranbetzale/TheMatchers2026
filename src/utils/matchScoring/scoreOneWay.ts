@@ -1,4 +1,5 @@
 import {isChildrenCountApplicable} from '../MatchFormFields/childrenCount';
+import {getMaritalStatusId} from '../maritalStatus';
 import {STATUS_MAP, HASHKAFA_MAP, ZEREM_MAP, AREA_MAP} from './maps';
 import {
   normalizeId,
@@ -39,16 +40,17 @@ export const scoreOneWay = (source: any, target: any) => {
     'matchReasonHeight',
   );
 
+  const targetStatus = getMaritalStatusId(target);
+
   scoreCheckbox(
     result,
     parseJsonArray(source.matchStatus),
-    target.status,
+    targetStatus,
     14,
     'matchReasonStatus',
     STATUS_MAP,
   );
 
-  const targetStatus = normalizeId(target.status, STATUS_MAP);
   const targetChildren = Number(target.countOfChildren);
   // A count left over from an earlier status selection is ignored.
   const childrenRange = isChildrenCountApplicable(source)
