@@ -5,6 +5,7 @@ const Profile = require('../../models/Profile');
 const {buildPhoneLookupValues, normalizeLocalPhone} = require('../auth/phone');
 const {getFirestore} = require('../../config/firebase');
 const {isActiveMeeting} = require('../../services/meetingPairs');
+const {composeFullName, normalizeName: cleanName} = require('./nameParts');
 
 // The matchmaker or admin a profile is assigned to must be an active staff
 // account now. The id comes from a client, so it is never trusted on its own.
@@ -143,6 +144,26 @@ function isStaleChildrenCountCleanup(key, profile, updates) {
     .every(status => WITHOUT_CHILDREN_STATUSES.has(String(status)));
 }
 
+// The wizard requires first and last name, also on a card saved before they
+// existed. Recording parts that spell the stored name exactly, on a card that has
+// none, does not rename the candidate.
+function isNamePartsBackfill(key, profile, updates) {
+  if (key !== 'firstName' && key !== 'lastName') {
+    return false;
+  }
+
+  if (profile.firstName || profile.lastName) {
+    return false;
+  }
+
+  const storedName = cleanName(profile.fullName || profile.name);
+
+  return (
+    Boolean(storedName) &&
+    composeFullName(updates.firstName, updates.lastName) === storedName
+  );
+}
+
 // Returns the personal fields an update would change. Compared by value, because
 // the wizard re-sends every field on each save, unchanged ones included.
 function personalFieldChanges(profile, updates) {
@@ -150,6 +171,7 @@ function personalFieldChanges(profile, updates) {
     key =>
       !LIFECYCLE_AND_PAIR_FIELDS.has(key) &&
       !isStaleChildrenCountCleanup(key, profile, updates) &&
+      !isNamePartsBackfill(key, profile, updates) &&
       JSON.stringify(updates[key] ?? null) !==
         JSON.stringify(profile[key] ?? null),
   );

@@ -550,3 +550,133 @@ describe('emptying a stale partner children count', () => {
     },
   );
 });
+
+describe('first and last name', () => {
+  const setup = async (fields = {fullName: 'שרה לאה כהן'}) => {
+    const assigned = await account('matchmaker');
+    const collaborator = await account('matchmaker');
+    const profile = await storeProfile({
+      assignedMatchmaker: assigned.user.id,
+      collaborationMatchmaker: collaborator.user.id,
+      ...fields,
+    });
+    return {assigned, collaborator, profile};
+  };
+  const stored = async profile => Profile.findById(profile.id);
+  const parts = {firstName: 'שרה לאה', lastName: 'כהן'};
+
+  test('create composes the full name from the parts', async () => {
+    const matchmaker = await account('matchmaker');
+
+    const response = await createAs(matchmaker.token, child(undefined, {
+      firstName: ' שרה  לאה ',
+      lastName: 'בן דוד',
+      fullName: 'אחר',
+    }));
+
+    expect(response.status).toBe(201);
+    expect(response.body.profile).toMatchObject({
+      firstName: 'שרה לאה',
+      lastName: 'בן דוד',
+      fullName: 'שרה לאה בן דוד',
+    });
+  });
+
+  test('an older app can still create with only a full name', async () => {
+    const matchmaker = await account('matchmaker');
+
+    const response = await createAs(matchmaker.token, child('רק שם מלא'));
+
+    expect(response.status).toBe(201);
+    expect(response.body.profile.fullName).toBe('רק שם מלא');
+    expect(response.body.profile.firstName).toBeUndefined();
+  });
+
+  test.each([
+    {firstName: 'שרה'},
+    {lastName: 'כהן'},
+    {firstName: 'שרה', lastName: '  '},
+    {firstName: ['שרה'], lastName: 'כהן'},
+    {firstName: {}, lastName: 'כהן'},
+  ])('rejects incomplete or malformed parts: %j', async body => {
+    const {assigned, profile} = await setup();
+
+    const response = await editAs(assigned.token, profile.id, body);
+
+    expect(response.status).toBe(400);
+    expect((await stored(profile)).fullName).toBe('שרה לאה כהן');
+  });
+
+  test('the same name still counts as a duplicate when sent as parts', async () => {
+    const matchmaker = await account('matchmaker');
+    await createAs(matchmaker.token, child('שרה כהן'));
+
+    const response = await createAs(matchmaker.token, child(undefined, {
+      firstName: 'שרה',
+      lastName: 'כהן',
+    }));
+
+    expect(response.status).toBe(409);
+  });
+
+  test('a rename by an older app clears the parts that no longer match', async () => {
+    const {assigned, profile} = await setup({fullName: 'שרה לאה כהן', ...parts});
+
+    await editAs(assigned.token, profile.id, {fullName: 'רבקה לוי'});
+
+    expect(await stored(profile)).toMatchObject({
+      fullName: 'רבקה לוי',
+      firstName: '',
+      lastName: '',
+    });
+  });
+
+  test('an older app re-sending the same name keeps the parts', async () => {
+    const {assigned, profile} = await setup({fullName: 'שרה לאה כהן', ...parts});
+
+    await editAs(assigned.token, profile.id, {fullName: 'שרה לאה כהן'});
+
+    expect(await stored(profile)).toMatchObject(parts);
+  });
+
+  test('a collaborator may record parts that spell the saved name', async () => {
+    const {collaborator, profile} = await setup({fullName: 'שרה  לאה כהן'});
+
+    const response = await editAs(collaborator.token, profile.id, {
+      ...parts,
+      fullName: 'שרה לאה כהן',
+    });
+
+    expect(response.status).toBe(200);
+    expect(await stored(profile)).toMatchObject({
+      ...parts,
+      fullName: 'שרה  לאה כהן',
+    });
+  });
+
+  test.each([
+    [{firstName: 'רבקה', lastName: 'כהן'}],
+    [{firstName: 'כהן', lastName: 'שרה לאה'}],
+  ])('a collaborator cannot rename through the parts: %j', async body => {
+    const {collaborator, profile} = await setup();
+
+    const response = await editAs(collaborator.token, profile.id, body);
+
+    expect(response.status).toBe(403);
+    expect((await stored(profile)).fullName).toBe('שרה לאה כהן');
+    expect((await stored(profile)).firstName).toBeUndefined();
+  });
+
+  test('a collaborator cannot re-split parts that are already saved', async () => {
+    const {collaborator, profile} = await setup({fullName: 'שרה לאה כהן', ...parts});
+
+    const response = await editAs(collaborator.token, profile.id, {
+      firstName: 'שרה',
+      lastName: 'לאה כהן',
+    });
+
+    expect(response.status).toBe(403);
+    expect(await stored(profile)).toMatchObject(parts);
+  });
+});
+

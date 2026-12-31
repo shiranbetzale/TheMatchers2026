@@ -18,6 +18,7 @@ const {
 } = require('../../services/meetingPairs');
 const {hasCompletedMeeting} = require('../matches/helpers');
 const {pickProfileFields} = require('./fields');
+const {applyNameParts} = require('./nameParts');
 const {
   assertOwnedImageReferences,
   deleteUnreferencedImages,
@@ -88,6 +89,7 @@ function updateRoute(router) {
 
         // Only allowlisted fields are applied: no id, owner or bookkeeping.
         const updates = pickProfileFields(req.body);
+        applyNameParts(updates, profile);
 
         if (req.user.role === 'user') {
           // Account holders cannot reassign matchmakers or change matcher details.

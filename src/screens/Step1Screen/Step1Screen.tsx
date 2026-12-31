@@ -6,6 +6,7 @@ import {FormField, Option} from '../../utils/FormFields.type';
 import {getVisibleOptions, isRequiredFormField} from '../../utils/formCompletion';
 import {calculateAge, formatHebrewDate} from '../../utils/generalFunction';
 import {useLanguage} from '../../utils/LanguageProvider';
+import {composeFullName} from '../../utils/personName';
 import {getRestoreStatusOptions} from './restoreStatusOptions';
 import {useDuplicateCandidateCheck} from './useDuplicateCandidateCheck';
 import {useStep1DraftSync} from './useStep1DraftSync';
@@ -28,7 +29,9 @@ const Step1Screen = (props: WizardStepComponentProps) => {
   const {t} = useLanguage();
   // Warns on the phone field when this candidate is already in the system.
   const isDuplicateCandidate = useDuplicateCandidateCheck({
-    fullName: String(values.fullName ?? ''),
+    fullName:
+      composeFullName(values.firstName, values.lastName) ||
+      String(values.fullName ?? ''),
     phone: String(values.phone ?? ''),
     isEnabled: !isEditMode && canCheckDuplicates,
   });

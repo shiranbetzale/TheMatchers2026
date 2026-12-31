@@ -34,6 +34,9 @@ export type FormField = {
   };
   isMultiline?: boolean;
   isEditable?: boolean;
+  isOptional?: boolean;
+  // For visibility that a `condition` cannot express.
+  isVisibleWhen?: (values: Record<string, string>) => boolean;
   isRequired?: boolean;
   allowClear?: boolean;
   errorText?: string;

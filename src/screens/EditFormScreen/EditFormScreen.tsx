@@ -18,6 +18,7 @@ import {
   normalizeName,
   safeNumber,
 } from './EditFormScreen.helpers';
+import {applyNameToPayload, composeFullName} from '../../utils/personName';
 
 type EditFormNavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -68,6 +69,11 @@ const EditFormScreen = () => {
 
       const partnerName = String(formValues.partnerName || '').trim();
 
+      if (!composeFullName(formValues.firstName, formValues.lastName)) {
+        showMessage({type: 'error', message: t('errorRequiredFields')});
+        return;
+      }
+
       if (relationshipStatus && !partnerName) {
         showMessage({type: 'error', message: t('partnerRequired')});
         return;
@@ -94,6 +100,8 @@ const EditFormScreen = () => {
         partnerOutsideApp,
         collaborationMatchmaker: formValues.collaborationMatchmaker || undefined,
       };
+
+      applyNameToPayload(payload, formValues);
 
       Object.keys(payload).forEach(key => {
         if (key.endsWith('OptionId')) {

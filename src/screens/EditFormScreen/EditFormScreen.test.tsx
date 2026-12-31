@@ -69,6 +69,17 @@ const pressSaveButton = async () => {
   await fireEvent.press(saveButton);
 };
 
+const fillName = async () => {
+  await fireEvent.changeText(
+    screen.getByPlaceholderText('שם פרטי:'),
+    'Candidate',
+  );
+  await fireEvent.changeText(
+    screen.getByPlaceholderText('שם משפחה:'),
+    'One',
+  );
+};
+
 describe('EditFormScreen', () => {
   beforeEach(async () => {
     mockRouteParams = {};
@@ -101,6 +112,7 @@ describe('EditFormScreen', () => {
 
     await waitFor(() => expect(api.get).toHaveBeenCalledWith('/api/profiles'));
 
+    await fillName();
     await pressSaveButton();
 
     await waitFor(() => expect(api.put).toHaveBeenCalled());
@@ -130,6 +142,7 @@ describe('EditFormScreen', () => {
 
     await waitFor(() => expect(api.get).toHaveBeenCalledWith('/api/profiles'));
 
+    await fillName();
     await pressSaveButton();
 
     await waitFor(() => expect(api.put).toHaveBeenCalled());
@@ -171,6 +184,7 @@ describe('EditFormScreen', () => {
       'Partner Only Name',
     );
 
+    await fillName();
     await pressSaveButton();
 
     await waitFor(() => expect(api.put).toHaveBeenCalled());
@@ -184,5 +198,19 @@ describe('EditFormScreen', () => {
         partnerOutsideApp: false,
       }),
     );
+  });
+
+  it('does not save until first and last name are filled', async () => {
+    mockRouteParams = {card: buildCard()};
+
+    await render(<EditFormScreen />);
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/api/profiles'));
+    await pressSaveButton();
+
+    expect(api.put).not.toHaveBeenCalled();
+    expect(mockShowMessage).toHaveBeenCalledWith({
+      type: 'error',
+      message: 'errorRequiredFields',
+    });
   });
 });

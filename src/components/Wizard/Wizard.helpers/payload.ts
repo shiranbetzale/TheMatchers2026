@@ -1,5 +1,6 @@
 import {normalizeWizardFieldValue} from '../../../utils/formCompletion';
 import {isChildrenCountApplicable} from '../../../utils/MatchFormFields/childrenCount';
+import {applyNameToPayload} from '../../../utils/personName';
 import {WizardFormValues} from '../Wizard.type';
 import {normalizeGenderForPayload, normalizeStatusForPayload} from './genderStatus';
 
@@ -50,6 +51,8 @@ export const buildProfilePayload = (
       // Keep regular strings as-is.
     }
   });
+
+  applyNameToPayload(payload, values);
 
   if (values.gender) {
     payload.gender = normalizeGenderForPayload(values);

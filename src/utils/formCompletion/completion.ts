@@ -6,6 +6,7 @@ const isFilled = (value: unknown) =>
   value !== undefined && value !== null && String(value).trim().length > 0;
 
 export const isRequiredFormField = (field: FormField) =>
+  !field.isOptional &&
   !OPTIONAL_FIELD_IDS.has(field.id) &&
   field.fieldType !== 'switch' &&
   field.fieldType !== 'range' &&

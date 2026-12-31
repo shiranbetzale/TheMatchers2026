@@ -1,11 +1,33 @@
 import {FormField} from '../FormFields.type';
 import {cityOptions} from '../cityOptions';
 import {getDateBefore} from '../generalFunction';
+import {composeFullName, normalizeName} from '../personName';
 
 export const personalDetailsFields: FormField[] = [
+  // Read-only. Shown for a saved name that the two fields below do not yet
+  // spell, so the user can copy it into them.
   {
     id: 'fullName',
-    text: 'fullNameLabel',
+    text: 'currentFullNameLabel',
+    fieldType: 'input',
+    isEditable: false,
+    isOptional: true,
+    isVisibleWhen: values =>
+      Boolean(normalizeName(values.fullName)) &&
+      normalizeName(values.fullName) !==
+        composeFullName(values.firstName, values.lastName),
+    collapseTitle: 'personalDetails',
+  },
+  {
+    id: 'firstName',
+    text: 'firstNameLabel',
+    keyboardTypeOption: 'default',
+    fieldType: 'input',
+    collapseTitle: 'personalDetails',
+  },
+  {
+    id: 'lastName',
+    text: 'lastNameLabel',
     keyboardTypeOption: 'default',
     fieldType: 'input',
     collapseTitle: 'personalDetails',
