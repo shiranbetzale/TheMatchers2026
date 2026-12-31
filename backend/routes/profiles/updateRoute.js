@@ -98,8 +98,19 @@ function updateRoute(router) {
 
         // Optional fields may be emptied. The name and phone identify the
         // candidate and may not.
-        for (const field of ['fullName', 'phone']) {
-          if (field in updates && !String(updates[field] ?? '').trim()) {
+        const isBlank = value => !String(value ?? '').trim();
+        // An old card may hold its name only in `name`.
+        const blanksName =
+          ('fullName' in updates && isBlank(updates.fullName)) ||
+          ('name' in updates &&
+            isBlank(updates.name) &&
+            isBlank(updates.fullName ?? profile.fullName));
+
+        for (const [field, isMissing] of [
+          ['fullName', blanksName],
+          ['phone', 'phone' in updates && isBlank(updates.phone)],
+        ]) {
+          if (isMissing) {
             const error = new Error(`Missing required field: ${field}`);
             error.status = 400;
             error.field = field;

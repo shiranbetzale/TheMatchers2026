@@ -6,7 +6,7 @@ import detailsFormArray from '../../utils/DetailsFormFields';
 import {Option} from '../../utils/FormFields.type';
 import {getVisibleFields, isSectionComplete} from '../../utils/formCompletion';
 import {groupBy} from '../../utils/generalFunction';
-import {getGenderDependentResetValues} from './Step1Screen.helpers';
+import {getOptionSelectionValues} from './Step1Screen.helpers';
 
 type UseStep1SectionsArgs = {
   values: WizardFormValues;
@@ -50,18 +50,7 @@ export const useStep1Sections = ({values, onChangeMany}: UseStep1SectionsArgs) =
 
   const handlePress = (option?: Option) => {
     if (option?.name) {
-      onChangeMany({
-        // Tapping the already selected gender must not clear the answers
-        // that depend on it.
-        ...(option.name === 'gender' &&
-        String(option.id) !== String(values.genderOptionId || '')
-          ? getGenderDependentResetValues()
-          : {}),
-        [option.name]: option.label,
-        [`${option.name}OptionId`]: String(option.id),
-        ...(option.name === 'zerem' && option.id !== 1 ? {hasidut: ''} : {}),
-        ...(option.name === 'zerem' && option.id !== 3 ? {tribe: ''} : {}),
-      });
+      onChangeMany(getOptionSelectionValues(option, values.genderOptionId));
     }
   };
 

@@ -2,6 +2,7 @@ export {
   getInitialWizardValues,
   getAllWizardFields,
   getNewCandidateDefaultValues,
+  getInitialEditValues,
 } from './fieldDefaults';
 export {
   normalizeStatusForWizard,
@@ -30,6 +31,7 @@ export {
 export {getWizardValuesFromCard, getWizardValuesFromProfile} from './profileMapping';
 export type {ProfilePayload} from './payload';
 export {buildProfilePayload} from './payload';
+export {DEPENDENTS, resolveDependentValues} from './dependentValues';
 export {buildEditPayload, isEmptyValue, RANGE_FIELD_IDS} from './editPayload';
 export type {EditBaseline, UserEdits} from './editPayload';
 export {validateWizardValues} from './validation';

@@ -1,6 +1,6 @@
-import {getGenderDependentResetValues} from '../../../screens/Step1Screen/Step1Screen.helpers';
 import {isChildrenCountApplicable} from '../../../utils/MatchFormFields/childrenCount';
 import {WizardFormValues} from '../Wizard.type';
+import {DEPENDENTS} from './dependentValues';
 import {buildProfilePayload, ProfilePayload} from './payload';
 
 // The card as it was loaded for editing.
@@ -48,14 +48,6 @@ const NOT_CLEARABLE = new Set([
   'matchCountOfChildren',
   ...RELATIONSHIP_INPUTS,
 ]);
-
-// Answers the form resets when the field they depend on changes.
-const DEPENDENTS: Record<string, string[]> = {
-  gender: Object.keys(getGenderDependentResetValues()),
-  zerem: ['hasidut', 'tribe'],
-  matchZerem: ['matchHasidut', 'matchTribe'],
-  status: ['matchIsWantCohen'],
-};
 
 export const isEmptyValue = (value: unknown) =>
   value === undefined ||
@@ -107,7 +99,10 @@ export const buildEditPayload = (
 
   const resetByChange = new Set(
     Object.entries(DEPENDENTS)
-      .filter(([source]) => source in changes)
+      .filter(
+        ([source]) =>
+          source in changes && !isEmptyValue(baseline.values[source]),
+      )
       .flatMap(([, dependents]) => dependents),
   );
   Object.keys(baseline.values).forEach(key => {

@@ -9,8 +9,7 @@ import {
   buildMatchmakerOptions,
   clearRelationshipValues,
   EditBaseline,
-  getAllWizardFields,
-  getInitialWizardValues,
+  getInitialEditValues,
   getNewCandidateDefaultValues,
   getProfileId,
   getWizardValuesFromCard,
@@ -90,7 +89,7 @@ export const useWizardProfileSync = ({
     setFieldErrors({});
     setFormValues(
       applyCandidateRangeDefaults({
-        ...getInitialWizardValues(getAllWizardFields()),
+        ...getInitialEditValues(),
         ...(shouldRestoreToAvailable
           ? clearRelationshipValues(getWizardValuesFromCard(routeParams?.card))
           : getWizardValuesFromCard(routeParams?.card)),
@@ -122,7 +121,7 @@ export const useWizardProfileSync = ({
 
         setLoadedEditProfileId(getProfileId(profile));
         const loadedValues = applyCandidateRangeDefaults({
-          ...getInitialWizardValues(getAllWizardFields()),
+          ...getInitialEditValues(),
           ...(shouldRestoreToAvailable
             ? clearRelationshipValues(getWizardValuesFromProfile(profile))
             : getWizardValuesFromProfile(profile)),

@@ -846,3 +846,39 @@ describe('a collaborator and the status field', () => {
     },
   );
 });
+
+describe('a name kept only in `name` cannot be emptied', () => {
+  const setup = async () => {
+    const assigned = await account('matchmaker');
+    const profile = await storeProfile({
+      fullName: undefined,
+      name: 'רחל',
+      assignedMatchmaker: assigned.user.id,
+    });
+    return {assigned, profile};
+  };
+
+  test.each([{name: ''}, {name: '   '}, {name: null}, {fullName: ''}])(
+    '%j is refused',
+    async body => {
+      const {assigned, profile} = await setup();
+
+      const response = await editAs(assigned.token, profile.id, body);
+
+      expect(response.status).toBe(400);
+      expect((await Profile.findById(profile.id)).name).toBe('רחל');
+    },
+  );
+
+  test('emptying the unused `name` beside a full name is allowed', async () => {
+    const assigned = await account('matchmaker');
+    const profile = await storeProfile({
+      name: 'רחל',
+      assignedMatchmaker: assigned.user.id,
+    });
+
+    const response = await editAs(assigned.token, profile.id, {name: ''});
+
+    expect(response.status).toBe(200);
+  });
+});

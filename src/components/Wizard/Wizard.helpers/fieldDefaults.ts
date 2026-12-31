@@ -29,3 +29,13 @@ export const getAllWizardFields = () => [
 // deciding whether the user has entered anything.
 export const getNewCandidateDefaultValues = (): WizardFormValues =>
   applyCandidateRangeDefaults(getInitialWizardValues(getAllWizardFields()));
+
+// The starting state of an edit. A new card preselects a gender; a saved card
+// must show only what it stores.
+export const getInitialEditValues = (): WizardFormValues => {
+  const values = getNewCandidateDefaultValues();
+  delete values.gender;
+  delete values.genderOptionId;
+
+  return values;
+};

@@ -75,3 +75,20 @@ export const getGenderDependentResetValues = () => ({
   matchClothes: '',
   matchClothesOptionId: '',
 });
+
+// The values Step 1 sends when an option of a selector is chosen.
+export const getOptionSelectionValues = (
+  option: {id: number; name: string; label: string},
+  currentGenderOptionId?: string,
+): Record<string, string> => ({
+  // Tapping the already selected gender must not clear the answers that depend
+  // on it.
+  ...(option.name === 'gender' &&
+  String(option.id) !== String(currentGenderOptionId || '')
+    ? getGenderDependentResetValues()
+    : {}),
+  [option.name]: option.label,
+  [`${option.name}OptionId`]: String(option.id),
+  ...(option.name === 'zerem' && option.id !== 1 ? {hasidut: ''} : {}),
+  ...(option.name === 'zerem' && option.id !== 3 ? {tribe: ''} : {}),
+});

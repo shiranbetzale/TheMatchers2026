@@ -616,3 +616,51 @@ describe('candidate phone numbers stay separate from the account', () => {
     expect(stored.fullName).toBe('של הבעלים');
   });
 });
+
+describe('photos on an edit', () => {
+  const edit = (token, id, body) =>
+    request(app).put(`/api/profiles/${id}`).set(auth(token)).send(body);
+  const setup = async () => {
+    const {token, user} = await accountHolder();
+    const urls = ['one.jpg', 'two.jpg'].map(name =>
+      storageUrl(`profile-images/${user.id}/${name}`),
+    );
+    const response = await createChild(
+      token,
+      child('עם תמונות', PARENT_PHONE, {images: urls}),
+    );
+    const id = response.body.profile._id;
+
+    return {token, urls, id, stored: (await Profile.findById(id)).images};
+  };
+
+  test('an edit that does not mention photos keeps them', async () => {
+    const {token, id, stored} = await setup();
+
+    const response = await edit(token, id, {city: 'אשדוד'});
+
+    expect(response.status).toBe(200);
+    expect((await Profile.findById(id)).images).toEqual(stored);
+    expect(fakeStorageDelete).not.toHaveBeenCalled();
+  });
+
+  test('a removed photo is deleted from storage, the other one stays', async () => {
+    const {token, urls, id, stored} = await setup();
+
+    const response = await edit(token, id, {images: [urls[1]]});
+
+    expect(response.status).toBe(200);
+    expect((await Profile.findById(id)).images).toEqual([stored[1]]);
+    expect(fakeStorageDelete).toHaveBeenCalledTimes(1);
+  });
+
+  test('a refused edit removes nothing', async () => {
+    const {token, id, stored} = await setup();
+
+    const response = await edit(token, id, {images: [], fullName: ''});
+
+    expect(response.status).toBe(400);
+    expect((await Profile.findById(id)).images).toEqual(stored);
+    expect(fakeStorageDelete).not.toHaveBeenCalled();
+  });
+});

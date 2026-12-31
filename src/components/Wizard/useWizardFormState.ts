@@ -18,13 +18,14 @@ import {WizardFormValues, WizardStep} from './Wizard.type';
 import {
   applyCandidateRangeDefaults,
   clearRelationshipValues,
-  getAllWizardFields,
-  getInitialWizardValues,
+  DEPENDENTS,
+  getInitialEditValues,
   getNewCandidateDefaultValues,
   EditBaseline,
   getProfileId,
   getWizardValuesFromCard,
   isEmptyValue,
+  resolveDependentValues,
   UserEdits,
   validateWizardValues,
 } from './Wizard.helpers';
@@ -49,7 +50,9 @@ export const useWizardFormState = () => {
   const editProfileId = routeEditProfileId || loadedEditProfileId;
   const [editBaseline, setEditBaseline] = useState<EditBaseline | null>(null);
   const userEdits = useRef<UserEdits>({edited: new Set(), cleared: new Set()});
+  const savedValues = useRef<WizardFormValues | undefined>(undefined);
   const onEditBaseline = useCallback((baseline: EditBaseline) => {
+    savedValues.current = baseline.values;
     userEdits.current = {edited: new Set(), cleared: new Set()};
     setEditBaseline(baseline);
   }, []);
@@ -57,7 +60,7 @@ export const useWizardFormState = () => {
   const [submitErrorKey, setSubmitErrorKey] = useState<string | null>(null);
   const [formValues, setFormValues] = useState<WizardFormValues>(() =>
     applyCandidateRangeDefaults({
-      ...getInitialWizardValues(getAllWizardFields()),
+      ...(isEditMode ? getInitialEditValues() : getNewCandidateDefaultValues()),
       ...(routeParams?.restoreToAvailable
         ? clearRelationshipValues(getWizardValuesFromCard(routeParams?.card))
         : getWizardValuesFromCard(routeParams?.card)),
@@ -164,29 +167,46 @@ export const useWizardFormState = () => {
   // Called for changes that set several fields. A field emptied this way was
   // reset by the form, not cleared by the person.
   const updateFormValues = (values: WizardFormValues) => {
-    Object.entries(values).forEach(([id, value]) => {
-      if (!isEmptyValue(value)) {
-        userEdits.current.cleared.delete(id);
-      }
-    });
-
     setFormValues(currentValues => {
+      const resolved = resolveDependentValues(
+        values,
+        currentValues,
+        savedValues.current,
+      );
+
+      // Answers brought back to their saved state are no longer edits.
+      Object.entries(DEPENDENTS).forEach(([source, dependents]) => {
+        const key = `${source}OptionId`;
+        const saved = savedValues.current?.[key];
+
+        if (saved && values[key] === saved && currentValues[key] !== saved) {
+          dependents.forEach(id => {
+            userEdits.current.edited.delete(id);
+            userEdits.current.cleared.delete(id);
+          });
+        }
+      });
+
+      Object.entries(resolved).forEach(([id, value]) => {
+        if (!isEmptyValue(value)) {
+          userEdits.current.cleared.delete(id);
+        }
+      });
+
       const normalizedValues = Object.fromEntries(
-        Object.entries(values).map(([id, value]) => [
+        Object.entries(resolved).map(([id, value]) => [
           id,
           normalizeWizardFieldValue(id, value),
         ]),
       );
 
-      const nextValues = applyCandidateRangeDefaults(
+      return applyCandidateRangeDefaults(
         {
           ...currentValues,
           ...normalizedValues,
         },
         currentValues,
       );
-
-      return nextValues;
     });
   };
 
