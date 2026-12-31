@@ -2,6 +2,7 @@ import detailsFormArray from '../../utils/DetailsFormFields';
 import {MatchCardType} from '../../components/MatchCard/MatchCard.type';
 import {Option} from '../../utils/FormFields.type';
 import i18n from '../../utils/i18n';
+import {getLegacyNameValues} from '../../utils/personName';
 import {normalizeGender, normalizeStatus} from './EditFormScreen.helpers';
 
 const parseOptionValues = (value: unknown) => {
@@ -116,6 +117,7 @@ export const getInitialFormValues = (card?: MatchCardType) =>
         return values;
       },
       {
+        ...getLegacyNameValues({fullName: card?.name}),
         fullName: card?.name ?? '',
         gender: normalizeGender(card?.gender),
         age: card?.age !== undefined ? String(card.age) : '',
@@ -163,6 +165,10 @@ export const getProfileFormValues = (profile: Record<string, unknown>) => {
 
   return normalizeFormOptionValues({
     ...values,
+    ...getLegacyNameValues({
+      ...values,
+      fullName: profile.fullName || profile.name,
+    }),
     fullName: String(profile.fullName || profile.name || ''),
     gender: normalizeGender(String(profile.gender || '')),
     age:

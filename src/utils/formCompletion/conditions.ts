@@ -130,10 +130,6 @@ export const isFieldVisible = (
   values: Record<string, string>,
   fields: FormField[],
 ) => {
-  if (field.isVisibleWhen && !field.isVisibleWhen(values)) {
-    return false;
-  }
-
   if (!field.condition?.length) {
     return true;
   }

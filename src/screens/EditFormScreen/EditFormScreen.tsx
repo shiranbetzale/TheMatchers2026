@@ -18,7 +18,11 @@ import {
   normalizeName,
   safeNumber,
 } from './EditFormScreen.helpers';
-import {applyNameToPayload, composeFullName} from '../../utils/personName';
+import {
+  applyNameToPayload,
+  composeFullName,
+  isLegacyNameUntouched,
+} from '../../utils/personName';
 
 type EditFormNavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -69,7 +73,10 @@ const EditFormScreen = () => {
 
       const partnerName = String(formValues.partnerName || '').trim();
 
-      if (!composeFullName(formValues.firstName, formValues.lastName)) {
+      if (
+        !composeFullName(formValues.firstName, formValues.lastName) &&
+        !isLegacyNameUntouched(formValues)
+      ) {
         showMessage({type: 'error', message: t('errorRequiredFields')});
         return;
       }

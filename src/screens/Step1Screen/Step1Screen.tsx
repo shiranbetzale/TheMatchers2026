@@ -53,7 +53,7 @@ const Step1Screen = (props: WizardStepComponentProps) => {
         ...section,
         data: section.data.map(field => ({
           ...field,
-          isRequired: isRequiredFormField(field),
+          isRequired: isRequiredFormField(field, values),
           errorText:
             fieldErrors[field.id] ??
             (field.id === 'phone' && isDuplicateCandidate

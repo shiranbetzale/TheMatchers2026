@@ -7,7 +7,7 @@ import {
 } from '../components/Wizard/Wizard.helpers';
 
 const nameFields = detailsFormArray.filter(field =>
-  ['fullName', 'firstName', 'lastName'].includes(field.id),
+  ['firstName', 'lastName'].includes(field.id),
 );
 const visibleIds = (values: Record<string, string>) =>
   getVisibleFields(nameFields, values).map(field => field.id);
@@ -26,29 +26,62 @@ describe('first and last name', () => {
     expect(isFormComplete(nameFields, {firstName, lastName})).toBe(false);
   });
 
-  it('never splits a saved full name, and shows it until the parts spell it', () => {
+  it('shows only the first and last name fields', () => {
+    expect(visibleIds({fullName: 'שרה כהן'})).toEqual(['firstName', 'lastName']);
+  });
+
+  it('prefills the first name from a one-word name', () => {
+    const values = getWizardValuesFromProfile({fullName: 'רחל'});
+
+    expect(values.firstName).toBe('רחל');
+    expect(values.lastName).toBeUndefined();
+    expect(values.fullName).toBe('רחל');
+  });
+
+  it('does not split a name of several words', () => {
     const values = getWizardValuesFromProfile({fullName: 'שרה לאה כהן'});
 
-    expect(values.firstName).toBeUndefined();
+    expect(values.firstName).toBe('');
     expect(values.lastName).toBeUndefined();
-    expect(visibleIds(values)).toEqual(['fullName', 'firstName', 'lastName']);
-    expect(
-      visibleIds({...values, firstName: 'שרה לאה', lastName: 'כהן'}),
-    ).toEqual(['firstName', 'lastName']);
+    expect(values.fullName).toBe('שרה לאה כהן');
   });
 
-  it('shows no saved-name field for a new candidate', () => {
-    expect(visibleIds({})).toEqual(['firstName', 'lastName']);
+  it.each(['רחל', 'שרה לאה כהן'])(
+    'does not require a last name for the untouched card "%s"',
+    fullName => {
+      const values = getWizardValuesFromProfile({fullName});
+
+      expect(isFormComplete(nameFields, values)).toBe(true);
+      expect(buildProfilePayload(values)).toMatchObject({fullName});
+      expect(buildProfilePayload(values)).not.toHaveProperty('firstName');
+      expect(buildProfilePayload(values)).not.toHaveProperty(
+        'legacyNamePrefill',
+      );
+    },
+  );
+
+  it.each([
+    ['רחל', {firstName: 'רבקה'}],
+    ['רחל', {firstName: ''}],
+    ['שרה לאה כהן', {firstName: 'שרה'}],
+    ['שרה לאה כהן', {lastName: 'כהן'}],
+  ])('requires both parts once the name of "%s" is edited', (fullName, edit) => {
+    const values = {...getWizardValuesFromProfile({fullName}), ...edit};
+
+    expect(isFormComplete(nameFields, values as Record<string, string>)).toBe(
+      false,
+    );
   });
 
-  it('loads saved parts for editing', () => {
+  it('loads saved parts for editing and keeps them required', () => {
     const values = getWizardValuesFromProfile({
       fullName: 'שרה כהן',
       firstName: 'שרה',
       lastName: 'כהן',
     });
 
-    expect(visibleIds(values)).toEqual(['firstName', 'lastName']);
+    expect(values.firstName).toBe('שרה');
+    expect(isFormComplete(nameFields, {...values, lastName: ''})).toBe(false);
   });
 
   it('sends the composed full name with both parts', () => {

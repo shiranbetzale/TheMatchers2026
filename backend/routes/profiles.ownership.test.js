@@ -680,3 +680,69 @@ describe('first and last name', () => {
   });
 });
 
+describe('clearing saved fields', () => {
+  const setup = async () => {
+    const assigned = await account('matchmaker');
+    const collaborator = await account('matchmaker');
+    const profile = await storeProfile({
+      assignedMatchmaker: assigned.user.id,
+      collaborationMatchmaker: collaborator.user.id,
+      rabbiName: 'הרב לוי',
+      matchArea: ['1'],
+      city: 'בני ברק',
+    });
+    return {assigned, collaborator, profile};
+  };
+  const stored = async profile => Profile.findById(profile.id);
+
+  test.each([{rabbiName: ''}, {matchArea: []}])(
+    'the assigned matchmaker may clear %j, and nothing else changes',
+    async body => {
+      const {assigned, profile} = await setup();
+
+      const response = await editAs(assigned.token, profile.id, body);
+
+      expect(response.status).toBe(200);
+      expect(await stored(profile)).toMatchObject({...body, city: 'בני ברק'});
+    },
+  );
+
+  test.each([{rabbiName: ''}, {matchArea: []}])(
+    'a collaborator may not clear %j',
+    async body => {
+      const {collaborator, profile} = await setup();
+
+      const response = await editAs(collaborator.token, profile.id, body);
+
+      expect(response.status).toBe(403);
+      expect(await stored(profile)).toMatchObject({
+        rabbiName: 'הרב לוי',
+        matchArea: ['1'],
+      });
+    },
+  );
+
+  test('a collaborator saving an unchanged card is not refused', async () => {
+    const {collaborator, profile} = await setup();
+
+    const response = await editAs(collaborator.token, profile.id, {});
+
+    expect(response.status).toBe(200);
+  });
+
+  test.each([{fullName: ''}, {fullName: '  '}, {phone: ''}, {phone: null}])(
+    'nobody may blank the identity: %j',
+    async body => {
+      const {assigned, profile} = await setup();
+
+      const response = await editAs(assigned.token, profile.id, body);
+
+      expect(response.status).toBe(400);
+      expect(await stored(profile)).toMatchObject({
+        fullName: 'שם',
+        phone: '0503888888',
+      });
+    },
+  );
+});
+

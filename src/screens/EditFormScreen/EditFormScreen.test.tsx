@@ -200,11 +200,15 @@ describe('EditFormScreen', () => {
     );
   });
 
-  it('does not save until first and last name are filled', async () => {
+  it('does not save a name that was edited into only one part', async () => {
     mockRouteParams = {card: buildCard()};
 
     await render(<EditFormScreen />);
     await waitFor(() => expect(api.get).toHaveBeenCalledWith('/api/profiles'));
+    await fireEvent.changeText(
+      screen.getByPlaceholderText('שם פרטי:'),
+      'Candidate',
+    );
     await pressSaveButton();
 
     expect(api.put).not.toHaveBeenCalled();

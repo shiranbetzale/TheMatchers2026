@@ -91,6 +91,17 @@ function updateRoute(router) {
         const updates = pickProfileFields(req.body);
         applyNameParts(updates, profile);
 
+        // Optional fields may be emptied. The name and phone identify the
+        // candidate and may not.
+        for (const field of ['fullName', 'phone']) {
+          if (field in updates && !String(updates[field] ?? '').trim()) {
+            const error = new Error(`Missing required field: ${field}`);
+            error.status = 400;
+            error.field = field;
+            throw error;
+          }
+        }
+
         if (req.user.role === 'user') {
           // Account holders cannot reassign matchmakers or change matcher details.
           delete updates.assignedMatchmaker;

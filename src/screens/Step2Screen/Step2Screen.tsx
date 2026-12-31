@@ -62,18 +62,18 @@ const Step2Screen = (props: WizardStepComponentProps) => {
 
   useEffect(() => {
     if (shouldHideCohenPreference && values.matchIsWantCohen) {
-      onChange('matchIsWantCohen', '');
+      onChangeMany({matchIsWantCohen: ''});
     }
-  }, [onChange, shouldHideCohenPreference, values.matchIsWantCohen]);
+  }, [onChangeMany, shouldHideCohenPreference, values.matchIsWantCohen]);
 
   const hasStaleChildrenCount =
     Boolean(values.matchCountOfChildren) && !isChildrenCountApplicable(values);
 
   useEffect(() => {
     if (hasStaleChildrenCount) {
-      onChange('matchCountOfChildren', '');
+      onChangeMany({matchCountOfChildren: ''});
     }
-  }, [hasStaleChildrenCount, onChange]);
+  }, [hasStaleChildrenCount, onChangeMany]);
 
   const lockedSectionTitles = useMemo(() => {
     const lockedTitles: string[] = [];

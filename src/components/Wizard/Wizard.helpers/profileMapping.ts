@@ -1,3 +1,4 @@
+import {getLegacyNameValues} from '../../../utils/personName';
 import {MatchCardType} from '../../MatchCard/MatchCard.type';
 import {WizardFormValues} from '../Wizard.type';
 import {getAllWizardFields} from './fieldDefaults';
@@ -74,6 +75,10 @@ export const getWizardValuesFromProfile = (
   return applyCandidateRangeDefaults(
     applyWizardOptionIds({
       ...values,
+      ...getLegacyNameValues({
+        ...values,
+        fullName: profile.fullName || profile.name,
+      }),
       fullName: String(
         profile.fullName || profile.name || values.fullName || '',
       ),

@@ -30,5 +30,7 @@ export {
 export {getWizardValuesFromCard, getWizardValuesFromProfile} from './profileMapping';
 export type {ProfilePayload} from './payload';
 export {buildProfilePayload} from './payload';
+export {buildEditPayload, isEmptyValue, RANGE_FIELD_IDS} from './editPayload';
+export type {EditBaseline, UserEdits} from './editPayload';
 export {validateWizardValues} from './validation';
 export {getProfileId} from './profileId';

@@ -5,8 +5,11 @@ import {getVisibleFields} from './visibility';
 const isFilled = (value: unknown) =>
   value !== undefined && value !== null && String(value).trim().length > 0;
 
-export const isRequiredFormField = (field: FormField) =>
-  !field.isOptional &&
+export const isRequiredFormField = (
+  field: FormField,
+  values: Record<string, string> = {},
+) =>
+  !field.isOptional?.(values) &&
   !OPTIONAL_FIELD_IDS.has(field.id) &&
   field.fieldType !== 'switch' &&
   field.fieldType !== 'range' &&
@@ -16,7 +19,7 @@ export const isRequiredFieldComplete = (
   field: FormField,
   values: Record<string, string>,
 ) => {
-  if (!isRequiredFormField(field)) {
+  if (!isRequiredFormField(field, values)) {
     return true;
   }
 

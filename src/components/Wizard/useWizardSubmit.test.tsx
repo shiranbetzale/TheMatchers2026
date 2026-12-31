@@ -264,9 +264,21 @@ describe('useWizardSubmit partner children count', () => {
   const save = async (
     isEditMode: boolean,
     values: Record<string, string>,
+    // What the card held when it was opened.
+    loaded: Record<string, string> = {
+      matchStatus: '["4"]',
+      matchCountOfChildren: '[0,1]',
+    },
   ) => {
     const {hook} = await setup({
       formValues: {...baseValues, ...values},
+      editBaseline: {
+        values: {
+          ...baseValues,
+          ...(values.matchCountOfChildren === undefined ? {} : loaded),
+        },
+        storedRanges: [],
+      },
       isEditMode,
       resolveEditProfileIdForSave: async () => 'p1',
     });
@@ -326,3 +338,38 @@ describe('useWizardSubmit partner children count', () => {
     expect(payload).not.toHaveProperty('matchCountOfChildren');
   });
 });
+
+describe('useWizardSubmit edit payload', () => {
+  const mockPut = api.put as jest.Mock;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (getSessionRole as jest.Mock).mockResolvedValue('matchmaker');
+    mockPut.mockResolvedValue({});
+  });
+
+  const edit = (editBaseline: unknown) =>
+    setup({
+      isEditMode: true,
+      editBaseline,
+      resolveEditProfileIdForSave: async () => 'p1',
+    });
+
+  test('an untouched card is saved without rewriting any field', async () => {
+    const {hook} = await edit({values: baseValues, storedRanges: []});
+
+    await submit(hook);
+
+    expect(mockPut).toHaveBeenCalledWith('/api/profiles/p1', {});
+  });
+
+  test('nothing is saved when the card was not loaded', async () => {
+    const {hook, setSubmitErrorKey} = await edit(null);
+
+    await submit(hook);
+
+    expect(mockPut).not.toHaveBeenCalled();
+    expect(setSubmitErrorKey).toHaveBeenCalledWith('profileNotFoundForUpdate');
+  });
+});
+

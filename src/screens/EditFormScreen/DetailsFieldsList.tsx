@@ -48,7 +48,7 @@ const DetailsFieldsList = ({
           item.fieldType === 'input' || item.fieldType === 'autocomplete'
             ? {
                 ...item,
-                isRequired: isRequiredFormField(item),
+                isRequired: isRequiredFormField(item, formValues),
                 options: visibleOptions,
                 value: formValues[item.id] ?? '',
                 isEditable: itemIsEditable,
@@ -57,7 +57,7 @@ const DetailsFieldsList = ({
             : item.fieldType === 'datePicker'
               ? {
                   ...item,
-                  isRequired: isRequiredFormField(item),
+                  isRequired: isRequiredFormField(item, formValues),
                   options: visibleOptions,
                   value: formValues[item.id] ?? '',
                   isEditable: itemIsEditable,
@@ -69,7 +69,7 @@ const DetailsFieldsList = ({
                 }
               : {
                   ...item,
-                  isRequired: isRequiredFormField(item),
+                  isRequired: isRequiredFormField(item, formValues),
                   options: visibleOptions,
                   value: formValues[item.id] ?? '',
                   isEditable: itemIsEditable,

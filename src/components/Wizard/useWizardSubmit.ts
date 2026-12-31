@@ -12,14 +12,22 @@ import {
 } from '../../services/uploads';
 import {RootStackParamList} from '../MainStackNavigation/MainStackNavigation.type';
 import {WizardFormValues} from './Wizard.type';
-import {buildProfilePayload, normalizeName} from './Wizard.helpers';
-import {isChildrenCountApplicable} from '../../utils/MatchFormFields/childrenCount';
+import {
+  buildEditPayload,
+  buildProfilePayload,
+  EditBaseline,
+  normalizeName,
+  UserEdits,
+} from './Wizard.helpers';
 
 type WizardNavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
 type UseWizardSubmitArgs = {
   formValues: WizardFormValues;
   isEditMode: boolean;
+  // Edit mode only: the loaded card and what the person changed in it.
+  editBaseline?: EditBaseline | null;
+  userEdits?: {current: UserEdits};
   shouldRestoreToAvailable: boolean;
   isMultipleRegistration: boolean;
   // True for an account holder creating a new candidate card: the candidate's
@@ -42,6 +50,8 @@ type UseWizardSubmitArgs = {
 export const useWizardSubmit = ({
   formValues,
   isEditMode,
+  editBaseline,
+  userEdits,
   shouldRestoreToAvailable,
   isMultipleRegistration,
   needsCandidatePermission,
@@ -106,22 +116,23 @@ export const useWizardSubmit = ({
         return;
       }
 
-      const payload = buildProfilePayload(formValues);
+      // The whole form, used to check that the card has a name and a phone.
+      const form = buildProfilePayload(formValues);
 
       const targetProfileId = isEditMode
         ? await resolveEditProfileIdForSave()
         : '';
 
-      if (isEditMode && !targetProfileId) {
+      if (isEditMode && (!targetProfileId || !editBaseline)) {
         setSubmitErrorKey('profileNotFoundForUpdate');
         showMessage({type: 'error', message: t('profileNotFoundForUpdate')});
         return;
       }
 
       const payloadFullName = String(
-        payload.fullName || payload.name || '',
+        form.fullName || form.name || '',
       ).trim();
-      const payloadPhone = String(payload.phone || '').trim();
+      const payloadPhone = String(form.phone || '').trim();
 
       if (!payloadFullName || !payloadPhone) {
         const messageKey = !payloadFullName
@@ -132,6 +143,16 @@ export const useWizardSubmit = ({
         setWizardStep(1);
         return;
       }
+
+      // A create sends the whole form; an edit sends only what changed.
+      const payload =
+        isEditMode && editBaseline
+          ? buildEditPayload(
+              formValues,
+              editBaseline,
+              userEdits?.current ?? {edited: new Set(), cleared: new Set()},
+            )
+          : form;
 
       if (Array.isArray(payload.images) && payload.images.length) {
         try {
@@ -149,7 +170,12 @@ export const useWizardSubmit = ({
         }
       }
 
-      if (isEditMode && currentRelationshipStatus) {
+      // Partner details are resolved only when the relationship was changed.
+      if (
+        isEditMode &&
+        currentRelationshipStatus &&
+        'relationshipStatus' in payload
+      ) {
         const matchedPartnerProfileId =
           partnerProfileByName[normalizeName(currentPartnerName)] || '';
 
@@ -167,20 +193,6 @@ export const useWizardSubmit = ({
         payload.partnerName = '';
         payload.partnerProfileId = undefined;
         payload.partnerOutsideApp = false;
-      }
-
-      // An update keeps every field it does not mention, so a count that no
-      // longer applies is cleared explicitly. The key is present only when the
-      // card had a count.
-      if (
-        isEditMode &&
-        formValues.matchCountOfChildren !== undefined &&
-        // An empty status means it was not loaded or was reset by the form,
-        // and the stored statuses stay, so the count stays with them.
-        Boolean(formValues.matchStatus) &&
-        !isChildrenCountApplicable(formValues)
-      ) {
-        payload.matchCountOfChildren = '';
       }
 
       if (isEditMode) {

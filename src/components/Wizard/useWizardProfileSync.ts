@@ -8,12 +8,15 @@ import {
   applyCandidateRangeDefaults,
   buildMatchmakerOptions,
   clearRelationshipValues,
+  EditBaseline,
   getAllWizardFields,
   getInitialWizardValues,
   getNewCandidateDefaultValues,
   getProfileId,
   getWizardValuesFromCard,
   getWizardValuesFromProfile,
+  isEmptyValue,
+  RANGE_FIELD_IDS,
 } from './Wizard.helpers';
 
 type WizardRouteParams = RouteProp<RootStackParamList, 'Wizard'>['params'];
@@ -31,6 +34,7 @@ type UseWizardProfileSyncArgs = {
   setFieldErrors: (errors: WizardFormValues) => void;
   setFormValues: (values: WizardFormValues) => void;
   setLoadedEditProfileId: (id: string) => void;
+  onEditBaseline: (baseline: EditBaseline) => void;
   setProfilesCache: (profiles: any[]) => void;
   setMatchmakerOptions: (options: Option[]) => void;
 };
@@ -47,6 +51,7 @@ export const useWizardProfileSync = ({
   setFieldErrors,
   setFormValues,
   setLoadedEditProfileId,
+  onEditBaseline,
   setProfilesCache,
   setMatchmakerOptions,
 }: UseWizardProfileSyncArgs) => {
@@ -116,14 +121,17 @@ export const useWizardProfileSync = ({
         }
 
         setLoadedEditProfileId(getProfileId(profile));
-        setFormValues(
-          applyCandidateRangeDefaults({
-            ...getInitialWizardValues(getAllWizardFields()),
-            ...(shouldRestoreToAvailable
-              ? clearRelationshipValues(getWizardValuesFromProfile(profile))
-              : getWizardValuesFromProfile(profile)),
-          }),
-        );
+        const loadedValues = applyCandidateRangeDefaults({
+          ...getInitialWizardValues(getAllWizardFields()),
+          ...(shouldRestoreToAvailable
+            ? clearRelationshipValues(getWizardValuesFromProfile(profile))
+            : getWizardValuesFromProfile(profile)),
+        });
+        onEditBaseline({
+          values: loadedValues,
+          storedRanges: RANGE_FIELD_IDS.filter(id => !isEmptyValue(profile[id])),
+        });
+        setFormValues(loadedValues);
       } catch (error) {
         console.warn('Failed to load profile for wizard edit', error);
         if (isMounted) {

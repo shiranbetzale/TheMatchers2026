@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {Keyboard} from 'react-native';
 import {RouteProp, useRoute} from '@react-navigation/native';
 import Step1Screen from '../../screens/Step1Screen/Step1Screen';
@@ -21,8 +21,11 @@ import {
   getAllWizardFields,
   getInitialWizardValues,
   getNewCandidateDefaultValues,
+  EditBaseline,
   getProfileId,
   getWizardValuesFromCard,
+  isEmptyValue,
+  UserEdits,
   validateWizardValues,
 } from './Wizard.helpers';
 import {useWizardProfileSync} from './useWizardProfileSync';
@@ -44,6 +47,12 @@ export const useWizardFormState = () => {
     routeParams?.profileId || getProfileId(routeParams?.card);
   const [loadedEditProfileId, setLoadedEditProfileId] = useState('');
   const editProfileId = routeEditProfileId || loadedEditProfileId;
+  const [editBaseline, setEditBaseline] = useState<EditBaseline | null>(null);
+  const userEdits = useRef<UserEdits>({edited: new Set(), cleared: new Set()});
+  const onEditBaseline = useCallback((baseline: EditBaseline) => {
+    userEdits.current = {edited: new Set(), cleared: new Set()};
+    setEditBaseline(baseline);
+  }, []);
   const [wizardStep, setWizardStep] = useState<number>(1);
   const [submitErrorKey, setSubmitErrorKey] = useState<string | null>(null);
   const [formValues, setFormValues] = useState<WizardFormValues>(() =>
@@ -129,7 +138,15 @@ export const useWizardFormState = () => {
     return step === 3;
   };
 
+  // Called for one field the person typed in, ticked or dragged.
   const updateFormValue = (id: string, value: string) => {
+    userEdits.current.edited.add(id);
+    if (isEmptyValue(value)) {
+      userEdits.current.cleared.add(id);
+    } else {
+      userEdits.current.cleared.delete(id);
+    }
+
     setFormValues(currentValues => {
       const normalizedValue = normalizeWizardFieldValue(id, value);
       const nextValues = applyCandidateRangeDefaults(
@@ -144,7 +161,15 @@ export const useWizardFormState = () => {
     });
   };
 
+  // Called for changes that set several fields. A field emptied this way was
+  // reset by the form, not cleared by the person.
   const updateFormValues = (values: WizardFormValues) => {
+    Object.entries(values).forEach(([id, value]) => {
+      if (!isEmptyValue(value)) {
+        userEdits.current.cleared.delete(id);
+      }
+    });
+
     setFormValues(currentValues => {
       const normalizedValues = Object.fromEntries(
         Object.entries(values).map(([id, value]) => [
@@ -177,6 +202,7 @@ export const useWizardFormState = () => {
     setFieldErrors,
     setFormValues,
     setLoadedEditProfileId,
+    onEditBaseline,
     setProfilesCache,
     setMatchmakerOptions,
   });
@@ -201,6 +227,8 @@ export const useWizardFormState = () => {
   return {
     routeParams,
     isEditMode,
+    editBaseline,
+    userEdits,
     shouldRestoreToAvailable,
     editProfileId,
     wizardStep,

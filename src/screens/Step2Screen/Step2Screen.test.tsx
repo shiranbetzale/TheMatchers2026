@@ -35,21 +35,21 @@ describe('Step2Screen', () => {
     ['the selection is emptied', '[]', true],
     ['a "with children" status is among several', '["2","4"]', false],
   ])('handles a stored children count when %s', async (_, matchStatus, clears) => {
-    const onChange = jest.fn();
+    const onChangeMany = jest.fn();
 
     await render(
       <Step2Screen
         {...buildProps({
           values: {matchStatus, matchCountOfChildren: '[0,3]'},
-          onChange,
+          onChangeMany,
         })}
       />,
     );
 
     if (clears) {
-      expect(onChange).toHaveBeenCalledWith('matchCountOfChildren', '');
+      expect(onChangeMany).toHaveBeenCalledWith({matchCountOfChildren: ''});
     } else {
-      expect(onChange).not.toHaveBeenCalled();
+      expect(onChangeMany).not.toHaveBeenCalled();
     }
   });
 });

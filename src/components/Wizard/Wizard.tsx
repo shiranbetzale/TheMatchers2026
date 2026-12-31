@@ -83,6 +83,8 @@ const WizardContent = ({isMultipleRegistration}: WizardContentProps) => {
 
   const {
     isEditMode,
+    editBaseline,
+    userEdits,
     shouldRestoreToAvailable,
     editProfileId,
     wizardStep,
@@ -138,6 +140,8 @@ const WizardContent = ({isMultipleRegistration}: WizardContentProps) => {
   const {finishWizard} = useWizardSubmit({
     formValues,
     isEditMode,
+    editBaseline,
+    userEdits,
     shouldRestoreToAvailable,
     isMultipleRegistration,
     needsCandidatePermission,
