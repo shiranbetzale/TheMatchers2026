@@ -746,3 +746,69 @@ describe('clearing saved fields', () => {
   );
 });
 
+describe('the matchmaker phone on a card', () => {
+  const phoneOf = async (token, id) =>
+    (await request(app).get(`/api/profiles/${id}`).set(auth(token))).body
+      .profile;
+
+  test('is the assigned matchmaker account number, not a stale stored copy', async () => {
+    const assigned = await account('matchmaker');
+    const collaborator = await account('matchmaker');
+    const admin = await account('admin');
+    const profile = await storeProfile({
+      assignedMatchmaker: assigned.user.id,
+      collaborationMatchmaker: collaborator.user.id,
+      matcherPhone: '0501111111',
+    });
+
+    for (const {token} of [assigned, collaborator, admin]) {
+      expect(await phoneOf(token, profile.id)).toMatchObject({
+        matcherPhone: assigned.user.phone,
+        phone: '0503888888',
+      });
+    }
+  });
+
+  test('follows a reassignment and ignores a number sent by the client', async () => {
+    const first = await account('matchmaker');
+    const second = await account('matchmaker');
+    const admin = await account('admin');
+    const profile = await storeProfile({assignedMatchmaker: first.user.id});
+
+    const response = await editAs(admin.token, profile.id, {
+      assignedMatchmaker: second.user.id,
+      matcherPhone: '0501111111',
+    });
+
+    expect(response.body.profile).toMatchObject({
+      matcherPhone: second.user.phone,
+      phone: '0503888888',
+    });
+  });
+
+  test('is set on create from the creator, whatever the client sends', async () => {
+    const matchmaker = await account('matchmaker');
+
+    const response = await createAs(
+      matchmaker.token,
+      child('ג', {matcherPhone: '0501111111'}),
+    );
+
+    expect(response.body.profile).toMatchObject({
+      matcherPhone: matchmaker.user.phone,
+      phone: '0503999999',
+    });
+  });
+
+  test('falls back to the stored number when the account has none to read', async () => {
+    const admin = await account('admin');
+    const profile = await storeProfile({
+      assignedMatchmaker: 'deleted-user',
+      matcherPhone: '0501111111',
+    });
+
+    expect((await phoneOf(admin.token, profile.id)).matcherPhone).toBe(
+      '0501111111',
+    );
+  });
+});

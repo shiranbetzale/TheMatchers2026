@@ -43,7 +43,10 @@ async function enrichProfilesWithMatcher(profiles) {
       return {
         ...profileData,
         matcherName: profileData.matcherName || matchmaker?.fullName || '',
-        matcherPhone: profileData.matcherPhone || matchmaker?.phone || '',
+        // The number is read from the assigned matchmaker's account, so a
+        // changed number or assignment shows at once. The stored copy is used
+        // only when that account has none.
+        matcherPhone: matchmaker?.phone || profileData.matcherPhone || '',
         matcherMail: profileData.matcherMail || matchmaker?.email || '',
         images,
       };
