@@ -18,8 +18,8 @@ Do this for both services (`thematchers-backend` and `thematchers-backend-qa`).
 | Environment | `FIREBASE_PROJECT_ID` | `thematchers-39ff5` (prod), `thematchers-qa` (QA) |
 | Environment | `FIREBASE_STORAGE_BUCKET` | A bucket of the same project |
 | Environment | `FIREBASE_SERVICE_ACCOUNT_JSON_BASE64` | Set, for the same project |
-| Environment | `JWT_SECRET` | Set, long, and different between QA and production |
-| Environment | `IMAGE_PATH_SECRET` | Set before `JWT_SECRET` is ever changed. Use the current `JWT_SECRET` value, so image folders stay the same |
+| Environment | `JWT_SECRET` | Random, at least 32 characters, different between QA and production. The server refuses to start otherwise |
+| Environment | `IMAGE_PATH_SECRET` | Required. Random, at least 32 characters, different from `JWT_SECRET`. Set it before deploying this release. Saved profile photos do not depend on its value |
 | Environment | `CANDIDATE_CONSENT_MODE` | `record` while older app versions are in use (see `candidate-account-rollout.md`) |
 | Environment | `ADMIN_BOOTSTRAP_TOKEN` | Not set |
 | Settings → Health Check Path | | `/health` |

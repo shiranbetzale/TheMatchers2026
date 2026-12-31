@@ -20,6 +20,7 @@ try {
   morgan = null;
 }
 const {getFirebaseApp} = require('./config/firebase');
+const {assertSecureEnvironment} = require('./config/environment');
 const {connectToDatabase} = require('./config/db');
 const usersRouter = require('./routes/users');
 const authRouter = require('./routes/auth');
@@ -139,6 +140,9 @@ app.use((req, res) => {
 app.use(errorHandler);
 
 async function start(port = PORT) {
+  // Refuse weak or missing secrets before anything else runs.
+  assertSecureEnvironment(process.env);
+
   // Validate Firebase config and credentials before accepting requests or
   // starting background schedulers. Any misconfiguration throws here.
   getFirebaseApp();

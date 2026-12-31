@@ -1,3 +1,5 @@
+const {randomBytes} = require('crypto');
+
 const ORIGINAL_ENV = {...process.env};
 
 jest.mock('./config/firebase', () => ({
@@ -40,7 +42,12 @@ function loadServer() {
 }
 
 beforeEach(() => {
-  process.env = {...ORIGINAL_ENV, PORT: '0'};
+  process.env = {
+    ...ORIGINAL_ENV,
+    PORT: '0',
+    JWT_SECRET: randomBytes(48).toString('base64'),
+    IMAGE_PATH_SECRET: randomBytes(48).toString('base64'),
+  };
   delete process.env.FIREBASE_PROJECT_ID;
   delete process.env.FIREBASE_STORAGE_BUCKET;
   jest.clearAllMocks();
@@ -80,6 +87,18 @@ describe('server.js startup ordering', () => {
     ).toBeLessThan(reminders.startMeetingReminderScheduler.mock.invocationCallOrder[0]);
 
     await new Promise(resolve => started.close(resolve));
+  });
+
+  test.each(['qa', 'prod'])('does not start on %s with a weak JWT_SECRET', async appEnv => {
+    setAppEnv(appEnv);
+    process.env.JWT_SECRET = 'change-me';
+    const {server, firebase, db, reminders} = loadServer();
+
+    await expect(server.start(0)).rejects.toThrow(/JWT_SECRET/);
+
+    expect(firebase.getFirebaseApp).not.toHaveBeenCalled();
+    expect(db.connectToDatabase).not.toHaveBeenCalled();
+    expect(reminders.startMeetingReminderScheduler).not.toHaveBeenCalled();
   });
 
   test('does not listen, connect or schedule when Firebase config is invalid', async () => {
