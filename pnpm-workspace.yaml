@@ -11,3 +11,6 @@ permissions:
 overrides:
   # Patched 2.x line of body-parser (DoS advisory). Applies through express 5.
   body-parser: '>=2.4.0'
+publicHoistPattern:
+  # React Native's Gradle plugin only looks for hermesc in <root>/node_modules/hermes-compiler.
+  - hermes-compiler
