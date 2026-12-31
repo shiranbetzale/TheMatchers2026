@@ -7,6 +7,7 @@ const {
 } = require('../../services/meetingPairs');
 const {requireAuth} = require('../../middleware/auth');
 const {loadProfiles, ensureAccess, serializeMatch} = require('./helpers');
+const {isSettled} = require('../profiles/helpers');
 const {
   getMeetingDateTime,
   getMeetingSnapshot,
@@ -50,6 +51,16 @@ function trackingRoute(router) {
           req.body,
           'meetingStatus',
         );
+
+        if (
+          req.body.meetingStatus === 'busy' &&
+          (isSettled(candidate) || isSettled(matchWith))
+        ) {
+          const error = new Error('An engaged or archived candidate cannot be scheduled');
+          error.status = 409;
+          error.code = 'candidate_unavailable';
+          throw error;
+        }
 
         // The pair's one match record is read and written in one transaction,
         // shared with profile meeting saves, so it is never duplicated.

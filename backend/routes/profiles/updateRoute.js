@@ -5,7 +5,9 @@ const {
   assertCanLinkPartner,
   assertCanEditPersonalFields,
   assertNoDuplicateCandidate,
+  lockCandidate,
   resolveActiveMatchmaker,
+  isSettled,
 } = require('./helpers');
 const {
   applyMeetingChange,
@@ -42,6 +44,7 @@ function updateRoute(router) {
     '/:id',
     requireAuth(['admin', 'matchmaker', 'user']),
     async (req, res, next) => {
+      let releaseCandidate = null;
       try {
         // The document written is always the one named by the route, and only
         // after the caller has been checked against it.
@@ -61,9 +64,11 @@ function updateRoute(router) {
           Object.prototype.hasOwnProperty.call(req.body, 'meetingDate') ||
           Object.prototype.hasOwnProperty.call(req.body, 'meetingTime') ||
           Object.prototype.hasOwnProperty.call(req.body, 'meetingStatus');
+        context.meeting = hasMeetingUpdate;
+        // Only a partner that is linked back can be changed or released.
         const previousMeetingPartner =
           hasMeetingUpdate || previousPartnerId
-            ? await resolvePartnerProfile(profile, context)
+            ? await resolvePartnerProfile(profile, context, {linkedOnly: true})
             : null;
         // Read before any change is applied to the loaded documents.
         const previousMeetingPartnerLinkedToMe =
@@ -129,7 +134,9 @@ function updateRoute(router) {
           const partner = await Profile.findById(
             String(updates.partnerProfileId),
           );
-          assertCanLinkPartner(req.user, profile, partner);
+          assertCanLinkPartner(req.user, profile, partner, {
+            forMeeting: schedulesMeeting(updates),
+          });
         }
 
         // Photos already on the profile may stay, and photos uploaded by this
@@ -157,13 +164,13 @@ function updateRoute(router) {
           ('phone' in updates && updates.phone !== profile.phone);
 
         if (identityChanged) {
-          await assertNoDuplicateCandidate(
-            {
-              fullName: 'fullName' in updates ? updates.fullName : profile.fullName,
-              phone: 'phone' in updates ? updates.phone : profile.phone,
-            },
-            {excludeId: profile.id},
-          );
+          const identity = {
+            fullName: 'fullName' in updates ? updates.fullName : profile.fullName,
+            phone: 'phone' in updates ? updates.phone : profile.phone,
+          };
+          // Held until the change is saved (released below).
+          releaseCandidate = await lockCandidate(identity);
+          await assertNoDuplicateCandidate(identity, {excludeId: profile.id});
         }
 
         const keptRefs = new Set(updates.images ?? previousRefs);
@@ -324,8 +331,20 @@ function updateRoute(router) {
         });
       } catch (error) {
         next(error);
+      } finally {
+        await releaseCandidate?.();
       }
     },
+  );
+}
+
+// A meeting with a date and time, and no engagement in the same request.
+function schedulesMeeting(updates) {
+  return (
+    updates.meetingStatus === 'busy' &&
+    Boolean(updates.meetingDate) &&
+    Boolean(updates.meetingTime) &&
+    !isSettled(updates)
   );
 }
 

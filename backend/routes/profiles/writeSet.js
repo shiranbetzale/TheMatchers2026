@@ -50,6 +50,30 @@ class ProfileWriteSet {
     return this.register(await Profile.findById(key));
   }
 
+  // The profile with the access fields it had when this request loaded it.
+  // Permissions are decided on these: a request that changes them must not lose,
+  // or gain, access halfway through.
+  asStored(profile) {
+    const fields = this.baselines.get(String(profile.id))?.fields;
+
+    if (!fields) {
+      return profile;
+    }
+
+    return {
+      id: profile.id,
+      ownerUserId: fields.ownerUserId,
+      assignedMatchmaker: fields.assignedMatchmaker,
+      collaborationMatchmaker: fields.collaborationMatchmaker,
+      relationshipStatus: profile.relationshipStatus,
+      status: profile.status,
+      partnerProfileId: profile.partnerProfileId,
+      meetingStatus: profile.meetingStatus,
+      meetingDate: profile.meetingDate,
+      meetingTime: profile.meetingTime,
+    };
+  }
+
   remove(profile) {
     this.register(profile);
     this.removed.add(String(profile.id));

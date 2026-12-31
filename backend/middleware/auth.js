@@ -49,7 +49,7 @@ function requireAuth(roles = []) {
         );
       }
 
-      // Credentials issued before jti was added remain valid until expiry.
+      // Staff credentials issued before jti was added remain valid until expiry.
       // Fingerprint the verified credential without storing the bearer token.
       if (typeof payload.jti === 'string' && payload.jti) {
         req.authSessionId = payload.jti;
@@ -78,6 +78,13 @@ function requireAuth(roles = []) {
       // A candidate token (role "user" with a matchmakerPhone claim) is resolved
       // to a candidate account, not to the matchmaker named in `sub`.
       if (payload.role === 'user' && payload.matchmakerPhone) {
+        // Only candidate tokens from the current verification flow are
+        // accepted, and those always carry a jti. The holder of an older one
+        // signs in again through Firebase phone verification.
+        if (typeof payload.jti !== 'string' || !payload.jti) {
+          return unauthorized(res, 'Candidate session is not valid');
+        }
+
         const candidate = await readOrUnavailable(() => resolveCandidatePrincipal(payload));
 
         if (!candidate) {

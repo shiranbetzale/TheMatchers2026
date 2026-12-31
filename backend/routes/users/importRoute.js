@@ -1,6 +1,7 @@
 const multer = require('multer');
 const User = require('../../models/User');
 const {requireAuth} = require('../../middleware/auth');
+const {normalizeLocalPhone} = require('../auth/phone');
 const {
   allowedRoles,
   normalizePhone,
@@ -22,6 +23,15 @@ const upload = multer({
   limits: {fileSize: 5 * 1024 * 1024},
 });
 
+// A spreadsheet that treats a phone as a number drops its leading zero. No
+// Israeli number is 9 digits starting with 5 or 7, or 8 digits starting with an
+// area code, so the zero can be put back safely.
+function importPhone(value) {
+  const digits = normalizePhone(value);
+
+  return /^(?:[57]\d{8}|[23489]\d{7})$/.test(digits) ? `0${digits}` : digits;
+}
+
 function importRoute(router) {
   router.post(
     '/import',
@@ -37,7 +47,8 @@ function importRoute(router) {
           throw createHttpError('file is required', 400);
         }
 
-        const workbook = xlsx.read(req.file.buffer, {type: 'buffer'});
+        // raw: CSV values stay as written, so "050..." keeps its zero.
+        const workbook = xlsx.read(req.file.buffer, {type: 'buffer', raw: true});
         const firstSheetName = workbook.SheetNames[0];
         const sheet = workbook.Sheets[firstSheetName];
         const rows = xlsx.utils.sheet_to_json(sheet, {defval: ''});
@@ -48,11 +59,13 @@ function importRoute(router) {
 
         for (const row of rows) {
           const fullName = row.fullName || row.FullName || row.name || row.Name;
-          const phone = normalizePhone(row.phone || row.Phone);
+          const phone = importPhone(row.phone || row.Phone);
           const email = normalizeEmail(row.email || row.Email);
-          const role = String(row.role || row.Role || 'matchmaker')
+          // Empty when the file says nothing about the role.
+          const requestedRole = String(row.role || row.Role || '')
             .trim()
             .toLowerCase();
+          const role = requestedRole || 'matchmaker';
           const gender = normalizeGender(row.gender || row.Gender);
 
           if (!fullName || !phone) {
@@ -67,7 +80,7 @@ function importRoute(router) {
 
           const existingUsers = await User.find({});
           const existing = existingUsers.find(
-            item => normalizePhone(item.phone) === phone,
+            item => normalizeLocalPhone(item.phone) === normalizeLocalPhone(phone),
           );
 
           if (existing) {
@@ -77,7 +90,10 @@ function importRoute(router) {
               existing.email = email;
             }
 
-            existing.role = role;
+            // An existing account keeps its role unless the file names one.
+            if (requestedRole) {
+              existing.role = requestedRole;
+            }
 
             if (gender) {
               existing.gender = gender;

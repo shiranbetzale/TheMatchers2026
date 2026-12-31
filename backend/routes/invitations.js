@@ -6,7 +6,10 @@ const { requireAuth } = require('../middleware/auth');
 const { getFirestore } = require('../config/firebase');
 const { toMillis } = require('../models/firestoreModel/utils');
 const { rateLimit, MINUTE } = require('../services/rateLimit');
-const { assertNoDuplicateCandidate } = require('./profiles/helpers');
+const {
+  assertNoDuplicateCandidate,
+  lockCandidate,
+} = require('./profiles/helpers');
 
 const router = express.Router();
 
@@ -173,9 +176,11 @@ router.post('/claim', claimLimits, async (req, res, next) => {
     }
 
     let profile;
+    let releaseCandidate = null;
     try {
       // The same candidate may not be added twice, through a code either.
       // A refused claim gives the code back (released below).
+      releaseCandidate = await lockCandidate({fullName, phone});
       await assertNoDuplicateCandidate({fullName, phone});
 
       profile = await Profile.create({
@@ -190,6 +195,8 @@ router.post('/claim', claimLimits, async (req, res, next) => {
     } catch (error) {
       await releaseInvitation(reservation).catch(() => undefined);
       throw error;
+    } finally {
+      await releaseCandidate?.();
     }
 
     const completed = await completeInvitation(reservation, profile.id);

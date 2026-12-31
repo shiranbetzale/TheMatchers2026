@@ -1,6 +1,8 @@
 const {getUserTokens, notifyMeetingReminder} = require('../pushNotifications');
 const {getReminderUserIds} = require('./reminderRecipients');
 const {pseudonymizeUserId} = require('../logRedaction');
+const {getMeetingDateTime} = require('./meetingTime');
+const {setProfileMarker} = require('../profileMarkers');
 
 async function sendReminder(
   profile,
@@ -33,18 +35,19 @@ async function sendReminder(
   if (response.successCount > 0) {
     const sentAt = new Date();
 
-    await Promise.all(
-      meetingProfiles.map(meetingProfile => {
-        if (reminderType === 'day') {
-          meetingProfile.meetingReminderDayFor = meetingKey;
-          meetingProfile.meetingReminderDaySentAt = sentAt;
-        } else {
-          meetingProfile.meetingReminderHourFor = meetingKey;
-          meetingProfile.meetingReminderHourSentAt = sentAt;
-        }
+    const fields =
+      reminderType === 'day'
+        ? {meetingReminderDayFor: meetingKey, meetingReminderDaySentAt: sentAt}
+        : {meetingReminderHourFor: meetingKey, meetingReminderHourSentAt: sentAt};
+    // A meeting cancelled or moved while the push was sent gets no marker.
+    const isSameMeeting = stored =>
+      stored.meetingStatus === 'busy' &&
+      getMeetingDateTime(stored)?.toISOString() === meetingKey;
 
-        return meetingProfile.save();
-      }),
+    await Promise.all(
+      meetingProfiles.map(meetingProfile =>
+        setProfileMarker(meetingProfile.id, isSameMeeting, fields),
+      ),
     );
   }
 }

@@ -8,6 +8,7 @@ const {
   createAccessError,
   resolveActiveMatchmaker,
   assertNoDuplicateCandidate,
+  lockCandidate,
 } = require('./helpers');
 const {pickProfileFields} = require('./fields');
 const {enrichProfilesWithMatcher} = require('./enrichment');
@@ -117,8 +118,14 @@ function createRoute(router) {
           assertCanLinkPartner(req.user, payload, partner);
         }
 
-        await assertNoDuplicateCandidate(payload);
-        const profile = await Profile.create(payload);
+        const releaseCandidate = await lockCandidate(payload);
+        let profile;
+        try {
+          await assertNoDuplicateCandidate(payload);
+          profile = await Profile.create(payload);
+        } finally {
+          await releaseCandidate();
+        }
         const [enrichedProfile] = await enrichProfilesWithMatcher(profile);
 
         notifyProfileCreated(profile).catch(error => {
@@ -130,7 +137,9 @@ function createRoute(router) {
 
         res.status(201).json({profile: enrichedProfile});
       } catch (error) {
-        await cleanupFailedCreateImages(req.body?.images, req.user?.id);
+        if (!error.saveInProgress) {
+          await cleanupFailedCreateImages(req.body?.images, req.user?.id);
+        }
         next(error);
       }
     },

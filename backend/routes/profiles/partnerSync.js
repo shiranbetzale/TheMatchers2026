@@ -1,4 +1,8 @@
-const {getProfileName, canManageMatchPair} = require('./helpers');
+const {
+  getProfileName,
+  canManageMatchPair,
+  canManageMeetingPair,
+} = require('./helpers');
 
 // Partner synchronization changes two profiles. Every change is staged in the
 // request's ProfileWriteSet and committed as one batch. `context` is
@@ -13,17 +17,33 @@ function partnerSyncError(message, code, status) {
   return error;
 }
 
+// `context.meeting` is set only while a request changes a meeting. It allows the
+// meeting-only rule for another matchmaker's candidate (see helpers).
+const hasFullAccess = (profile, partner, {user, writes}) =>
+  canManageMatchPair(user, writes.asStored(profile), writes.asStored(partner));
+
+const canChangeMeeting = (profile, partner, context, options) =>
+  hasFullAccess(profile, partner, context) ||
+  (Boolean(context.meeting) &&
+    canManageMeetingPair(
+      context.user,
+      context.writes.asStored(profile),
+      context.writes.asStored(partner),
+      options,
+    ));
+
 // The partner is the profile named by partnerProfileId, and nothing else. A
 // partner is never found by name: two profiles can share a name, and a name
 // match could change the wrong candidate.
-async function resolvePartnerProfile(profile, {user, writes}) {
+async function resolvePartnerProfile(profile, context, options) {
+  const {writes} = context;
   if (!profile || profile.partnerOutsideApp || !profile.partnerProfileId) {
     return null;
   }
 
   const partner = await writes.load(profile.partnerProfileId);
 
-  if (partner && canManageMatchPair(user, profile, partner)) {
+  if (partner && canChangeMeeting(profile, partner, context, options)) {
     return partner;
   }
 
@@ -69,7 +89,8 @@ async function syncPartnerRelationship(profile, relationshipStatus, context) {
   const {writes} = context;
   writes.register(profile);
 
-  const partner = await resolvePartnerProfile(profile, context);
+  // A relationship status always needs full access to both cards.
+  const partner = await resolvePartnerProfile(profile, {...context, meeting: false});
   assertPartnerResolved(profile, partner, 'relationship');
   assertPartnerNotLinkedElsewhere(profile, partner);
 
@@ -102,7 +123,7 @@ async function unlinkPartner(
   context,
   previousPartnerId = profile.partnerProfileId,
 ) {
-  const {user, writes} = context;
+  const {writes} = context;
   writes.register(profile);
 
   if (!previousPartnerId) {
@@ -115,7 +136,9 @@ async function unlinkPartner(
     return null;
   }
 
-  if (!canManageMatchPair(user, profile, partner)) {
+  const fullAccess = hasFullAccess(profile, partner, context);
+
+  if (!canChangeMeeting(profile, partner, context, {linkedOnly: true})) {
     throw partnerSyncError(
       'Partner profile is not accessible to this account',
       'partner_forbidden',
@@ -135,11 +158,23 @@ async function unlinkPartner(
   partner.partnerName = '';
   partner.partnerProfileId = '';
   partner.partnerOutsideApp = false;
-  partner.collaborationMatchmaker = '';
+  releaseCollaboration(partner, profile, fullAccess);
   partner.relationshipNotifiedStatus = '';
   partner.relationshipNotifiedAt = undefined;
 
   return partner;
+}
+
+// Without full access, only a collaboration that this pairing created is
+// removed. The other matchmaker's own choice of collaborator stays.
+function releaseCollaboration(partner, profile, fullAccess) {
+  if (
+    fullAccess ||
+    String(partner.collaborationMatchmaker || '') ===
+      String(profile.assignedMatchmaker || '')
+  ) {
+    partner.collaborationMatchmaker = '';
+  }
 }
 
 async function syncPartnerMeeting(profile, previousPartner, context) {
@@ -167,7 +202,11 @@ async function syncPartnerMeeting(profile, previousPartner, context) {
     previousPartner.partnerName = '';
     previousPartner.partnerProfileId = '';
     previousPartner.partnerOutsideApp = false;
-    previousPartner.collaborationMatchmaker = '';
+    releaseCollaboration(
+      previousPartner,
+      profile,
+      hasFullAccess(profile, previousPartner, context),
+    );
     previousPartner.meetingReminderDayFor = '';
     previousPartner.meetingReminderDaySentAt = undefined;
     previousPartner.meetingReminderHourFor = '';
@@ -180,6 +219,9 @@ async function syncPartnerMeeting(profile, previousPartner, context) {
     return null;
   }
 
+  // Checked before the partner is changed below.
+  const fullAccess = hasFullAccess(profile, partner, context);
+
   partner.meetingStatus = meetingStatus;
   partner.meetingDate = isBusy ? profile.meetingDate || '' : '';
   partner.meetingTime = isBusy ? profile.meetingTime || '' : '';
@@ -187,9 +229,15 @@ async function syncPartnerMeeting(profile, previousPartner, context) {
   partner.partnerName = isBusy ? getProfileName(profile) : '';
   partner.partnerProfileId = isBusy ? profile.id : '';
   partner.partnerOutsideApp = false;
-  partner.collaborationMatchmaker = isBusy
-    ? profile.assignedMatchmaker || profile.collaborationMatchmaker || ''
-    : '';
+  // Scheduling across matchmakers must not give the caller lasting access to
+  // the other card, so no collaboration is written on it.
+  if (fullAccess) {
+    partner.collaborationMatchmaker = isBusy
+      ? profile.assignedMatchmaker || profile.collaborationMatchmaker || ''
+      : '';
+  } else if (!isBusy) {
+    releaseCollaboration(partner, profile, false);
+  }
   partner.meetingReminderDayFor = '';
   partner.meetingReminderDaySentAt = undefined;
   partner.meetingReminderHourFor = '';

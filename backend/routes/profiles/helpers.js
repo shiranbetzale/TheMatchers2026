@@ -1,7 +1,10 @@
+const {createHash, randomUUID} = require('crypto');
 const {redactForLog} = require('../../services/logRedaction');
 const User = require('../../models/User');
 const Profile = require('../../models/Profile');
-const {buildPhoneLookupValues} = require('../auth/phone');
+const {buildPhoneLookupValues, normalizeLocalPhone} = require('../auth/phone');
+const {getFirestore} = require('../../config/firebase');
+const {isActiveMeeting} = require('../../services/meetingPairs');
 
 // The matchmaker or admin a profile is assigned to must be an active staff
 // account now. The id comes from a client, so it is never trusted on its own.
@@ -181,9 +184,48 @@ function canManageMatchPair(user, profile, partner) {
   return canAccessProfile(user, profile) && canAccessProfile(user, partner);
 }
 
+// A card that is engaged, married or archived takes no part in a new or changed
+// meeting with another matchmaker's card.
+function isSettled(profile) {
+  const relationshipStatus = String(profile?.relationshipStatus || '');
+
+  return (
+    relationshipStatus === 'engaged' ||
+    relationshipStatus === 'married' ||
+    String(profile?.status || '') === 'archived'
+  );
+}
+
+// A matchmaker who manages one side may schedule, reschedule and cancel a
+// meeting with another matchmaker's candidate. This grants the meeting only:
+// no personal fields, no relationship status, and no lasting access to the
+// other card. The other card must be linked to this one already, or be free.
+// `linkedOnly` is for an existing link, which is the only thing to change or end.
+function canManageMeetingPair(user, profile, partner, {linkedOnly = false} = {}) {
+  if (!user || !profile || !partner || user.role !== 'matchmaker') {
+    return false;
+  }
+
+  if (
+    String(profile.id) === String(partner.id) ||
+    !canAccessProfile(user, profile) ||
+    isSettled(profile) ||
+    isSettled(partner)
+  ) {
+    return false;
+  }
+
+  if (String(partner.partnerProfileId || '') === String(profile.id)) {
+    return true;
+  }
+
+  return !linkedOnly && !partner.partnerProfileId && !isActiveMeeting(partner);
+}
+
 // Resolves an explicitly requested partner id. The partner must exist, differ
 // from the profile, and be manageable by the acting user.
-function assertCanLinkPartner(user, profile, partner) {
+// `forMeeting` is true only for a request that schedules a meeting.
+function assertCanLinkPartner(user, profile, partner, {forMeeting = false} = {}) {
   if (!partner) {
     const error = new Error('Partner profile not found');
     error.status = 404;
@@ -211,7 +253,26 @@ function assertCanLinkPartner(user, profile, partner) {
     );
   }
 
-  if (!canManageMatchPair(user, profile, partner)) {
+  if (
+    !canManageMatchPair(user, profile, partner) &&
+    !(forMeeting && canManageMeetingPair(user, profile, partner))
+  ) {
+    // The other matchmaker's candidate already has a meeting outside this pair.
+    if (
+      forMeeting &&
+      user.role === 'matchmaker' &&
+      canAccessProfile(user, profile) &&
+      !isSettled(profile) &&
+      !isSettled(partner) &&
+      isActiveMeeting(partner)
+    ) {
+      throw createAccessError(
+        'The other candidate already has an active meeting',
+        'active_meeting_exists',
+        409,
+      );
+    }
+
     const error = new Error('Partner profile is not accessible to this account');
     error.status = 403;
     error.code = 'partner_forbidden';
@@ -261,6 +322,54 @@ async function isDuplicateCandidate({fullName, name, phone}, {excludeId} = {}) {
   return false;
 }
 
+const CANDIDATE_LOCKS = 'candidateLocks';
+// A request that stopped before releasing its lock frees the identity after this.
+const CANDIDATE_LOCK_MS = 60 * 1000;
+
+// The duplicate check and the write that follows it must not interleave between
+// two requests, on this instance or another. Holds a lock for one name and
+// phone, and returns the function that releases it. Call the check only while
+// holding it.
+async function lockCandidate({fullName, name, phone}) {
+  const identity = `${normalizeCandidateName(fullName || name)}|${normalizeLocalPhone(phone)}`;
+  const db = getFirestore();
+  const ref = db
+    .collection(CANDIDATE_LOCKS)
+    .doc(createHash('sha256').update(identity).digest('hex'));
+  const token = randomUUID();
+
+  await db.runTransaction(async transaction => {
+    const snapshot = await transaction.get(ref);
+
+    if (snapshot.exists && Number(snapshot.data().expiresAt) > Date.now()) {
+      const error = createAccessError(
+        'This candidate is already being saved',
+        'candidate_already_exists',
+        409,
+      );
+      // The other request may still be using the same uploaded photos.
+      error.saveInProgress = true;
+      throw error;
+    }
+
+    transaction.set(ref, {token, expiresAt: Date.now() + CANDIDATE_LOCK_MS});
+  });
+
+  return () =>
+    db
+      .runTransaction(async transaction => {
+        const snapshot = await transaction.get(ref);
+
+        if (snapshot.exists && snapshot.data().token === token) {
+          transaction.delete(ref);
+        }
+      })
+      // The lease frees the lock; the save itself has already happened.
+      .catch(error => {
+        console.warn('Failed to release a candidate lock', redactForLog(error));
+      });
+}
+
 async function assertNoDuplicateCandidate(payload, options) {
   if (await isDuplicateCandidate(payload, options)) {
     throw createAccessError(
@@ -274,6 +383,7 @@ async function assertNoDuplicateCandidate(payload, options) {
 module.exports = {
   isDuplicateCandidate,
   assertNoDuplicateCandidate,
+  lockCandidate,
   createAccessError,
   resolveActiveMatchmaker,
   logDev,
@@ -284,6 +394,8 @@ module.exports = {
   assertProfileAccess,
   assertCanLinkPartner,
   canManageMatchPair,
+  canManageMeetingPair,
+  isSettled,
   canEditPersonalFields,
   assertCanEditPersonalFields,
   isOwnedBy,
