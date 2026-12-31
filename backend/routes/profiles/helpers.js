@@ -5,7 +5,7 @@ const Profile = require('../../models/Profile');
 const {buildPhoneLookupValues, normalizeLocalPhone} = require('../auth/phone');
 const {getFirestore} = require('../../config/firebase');
 const {isActiveMeeting} = require('../../services/meetingPairs');
-const {composeFullName, normalizeName: cleanName} = require('./nameParts');
+const {isChildrenCountApplicable} = require('./requiredGroups');
 
 // The matchmaker or admin a profile is assigned to must be an active staff
 // account now. The id comes from a client, so it is never trusted on its own.
@@ -126,42 +126,70 @@ function canEditPersonalFields(user, profile) {
   );
 }
 
-// Partner statuses without children, as stored by current and older app versions.
-const WITHOUT_CHILDREN_STATUSES = new Set([
-  '1', '2', '3', 'single', 'widower', 'divorced',
-]);
-
 // The app empties the partner children count when no "with children" status is
-// selected. Emptying a count that already has no effect is not a personal edit.
-// Any stored status that is not recognized keeps the count protected.
+// offered and selected. Emptying a count that already has no effect is not a
+// personal edit. Only the stored card decides this.
 function isStaleChildrenCountCleanup(key, profile, updates) {
-  if (key !== 'matchCountOfChildren' || updates[key] !== '') {
-    return false;
-  }
-
-  return []
-    .concat(profile.matchStatus || [])
-    .every(status => WITHOUT_CHILDREN_STATUSES.has(String(status)));
+  return (
+    key === 'matchCountOfChildren' &&
+    updates[key] === '' &&
+    !isChildrenCountApplicable(profile)
+  );
 }
 
-// The wizard requires first and last name, also on a card saved before they
-// existed. Recording parts that spell the stored name exactly, on a card that has
-// none, does not rename the candidate.
-function isNamePartsBackfill(key, profile, updates) {
-  if (key !== 'firstName' && key !== 'lastName') {
+// `status` holds the card's lifecycle state and, as the app writes it, the
+// candidate's marital status. Only the first is open to a collaborating
+// matchmaker: the marital status may be re-sent, not changed.
+const LIFECYCLE_STATUSES = new Set(['active', 'archived']);
+const MARITAL_STATUS_KEYS = {
+  single: 'single',
+  singlestatus: 'single',
+  widower: 'widowed',
+  widowedstatus: 'widowed',
+  divorced: 'divorced',
+  divorcedstatus: 'divorced',
+  widowerwithchildren: 'widowedWithChildren',
+  widowedwithchildrenstatus: 'widowedWithChildren',
+  divorcedwithchildren: 'divorcedWithChildren',
+  divorcedwithchildrenstatus: 'divorcedWithChildren',
+};
+
+const maritalKey = value =>
+  MARITAL_STATUS_KEYS[String(value || '').toLowerCase()] || String(value || '');
+
+function isMaritalStatusChange(key, profile, updates) {
+  if (key !== 'status') {
     return false;
   }
 
-  if (profile.firstName || profile.lastName) {
-    return false;
-  }
-
-  const storedName = cleanName(profile.fullName || profile.name);
+  const next = String(updates.status || '');
 
   return (
-    Boolean(storedName) &&
-    composeFullName(updates.firstName, updates.lastName) === storedName
+    !LIFECYCLE_STATUSES.has(next) &&
+    next !== String(profile.status || '') &&
+    maritalKey(next) !== maritalKey(profile.maritalStatus)
   );
+}
+
+// Archiving, restoring and choosing the collaborating matchmaker belong to the
+// card's own matchmaker and to admins. A collaborator, a meeting-only
+// matchmaker and an account holder may not.
+function canAdministerCard(user, profile) {
+  return (
+    user?.role === 'admin' ||
+    (user?.role === 'matchmaker' &&
+      String(profile?.assignedMatchmaker || '') === String(user.id))
+  );
+}
+
+function assertCanAdministerCard(user, profile) {
+  if (!canAdministerCard(user, profile)) {
+    throw createAccessError(
+      'Only the assigned matchmaker or an admin can do this',
+      'card_admin_forbidden',
+      403,
+    );
+  }
 }
 
 // Returns the personal fields an update would change. Compared by value, because
@@ -169,11 +197,11 @@ function isNamePartsBackfill(key, profile, updates) {
 function personalFieldChanges(profile, updates) {
   return Object.keys(updates).filter(
     key =>
-      !LIFECYCLE_AND_PAIR_FIELDS.has(key) &&
-      !isStaleChildrenCountCleanup(key, profile, updates) &&
-      !isNamePartsBackfill(key, profile, updates) &&
-      JSON.stringify(updates[key] ?? null) !==
-        JSON.stringify(profile[key] ?? null),
+      (isMaritalStatusChange(key, profile, updates) ||
+        (!LIFECYCLE_AND_PAIR_FIELDS.has(key) &&
+          !isStaleChildrenCountCleanup(key, profile, updates) &&
+          JSON.stringify(updates[key] ?? null) !==
+            JSON.stringify(profile[key] ?? null))),
   );
 }
 
@@ -439,5 +467,7 @@ module.exports = {
   isSettled,
   canEditPersonalFields,
   assertCanEditPersonalFields,
+  canAdministerCard,
+  assertCanAdministerCard,
   isOwnedBy,
 };

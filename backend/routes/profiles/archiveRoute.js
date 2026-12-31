@@ -1,6 +1,6 @@
 const Profile = require('../../models/Profile');
 const {requireAuth} = require('../../middleware/auth');
-const {assertProfileAccess} = require('./helpers');
+const {assertProfileAccess, assertCanAdministerCard} = require('./helpers');
 const {enrichProfilesWithMatcher} = require('./enrichment');
 const {syncPartnerRelationship} = require('./partnerSync');
 const {notifyRelationshipStatusOnce} = require('./notifications');
@@ -16,6 +16,7 @@ function archiveRoute(router) {
         const found = await Profile.findById(req.params.id);
 
         assertProfileAccess(req.user, found);
+        assertCanAdministerCard(req.user, found);
         const profile = writes.register(found);
 
         profile.status = 'archived';

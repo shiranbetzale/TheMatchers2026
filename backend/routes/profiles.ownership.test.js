@@ -639,19 +639,16 @@ describe('first and last name', () => {
     expect(await stored(profile)).toMatchObject(parts);
   });
 
-  test('a collaborator may record parts that spell the saved name', async () => {
-    const {collaborator, profile} = await setup({fullName: 'שרה  לאה כהן'});
+  test('a collaborator may not add name parts, even ones that spell the saved name', async () => {
+    const {collaborator, profile} = await setup();
 
     const response = await editAs(collaborator.token, profile.id, {
       ...parts,
       fullName: 'שרה לאה כהן',
     });
 
-    expect(response.status).toBe(200);
-    expect(await stored(profile)).toMatchObject({
-      ...parts,
-      fullName: 'שרה  לאה כהן',
-    });
+    expect(response.status).toBe(403);
+    expect((await stored(profile)).firstName).toBeUndefined();
   });
 
   test.each([
@@ -811,4 +808,41 @@ describe('the matchmaker phone on a card', () => {
       '0501111111',
     );
   });
+});
+
+describe('a collaborator and the status field', () => {
+  const setup = async () => {
+    const assigned = await account('matchmaker');
+    const collaborator = await account('matchmaker');
+    const profile = await storeProfile({
+      assignedMatchmaker: assigned.user.id,
+      collaborationMatchmaker: collaborator.user.id,
+      status: 'active',
+      maritalStatus: 'divorcedStatus',
+    });
+    return {assigned, collaborator, profile};
+  };
+
+  test.each(['singleStatus', 'divorcedWithChildren', ''])(
+    'cannot change the marital status through status: %j',
+    async status => {
+      const {collaborator, profile} = await setup();
+
+      const response = await editAs(collaborator.token, profile.id, {status});
+
+      expect(response.status).toBe(403);
+      expect((await Profile.findById(profile.id)).status).toBe('active');
+    },
+  );
+
+  test.each(['divorcedStatus', 'divorced', 'active'])(
+    'may still send %j',
+    async status => {
+      const {collaborator, profile} = await setup();
+
+      const response = await editAs(collaborator.token, profile.id, {status});
+
+      expect(response.status).toBe(200);
+    },
+  );
 });

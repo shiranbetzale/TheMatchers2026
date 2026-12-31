@@ -1,6 +1,10 @@
 const Profile = require('../../models/Profile');
 const {requireAuth} = require('../../middleware/auth');
-const {logDev, assertProfileAccess} = require('./helpers');
+const {
+  logDev,
+  assertProfileAccess,
+  assertCanAdministerCard,
+} = require('./helpers');
 const {enrichProfilesWithMatcher} = require('./enrichment');
 const {unlinkPartner} = require('./partnerSync');
 const {ProfileWriteSet} = require('./writeSet');
@@ -15,6 +19,7 @@ function unarchiveRoute(router) {
         const found = await Profile.findById(req.params.id);
 
         assertProfileAccess(req.user, found);
+        assertCanAdministerCard(req.user, found);
         const profile = writes.register(found);
         await unlinkPartner(profile, {user: req.user, writes});
 

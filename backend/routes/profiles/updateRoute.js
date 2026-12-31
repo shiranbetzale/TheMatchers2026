@@ -8,6 +8,8 @@ const {
   lockCandidate,
   resolveActiveMatchmaker,
   isSettled,
+  canAdministerCard,
+  createAccessError,
 } = require('./helpers');
 const {
   applyMeetingChange,
@@ -55,6 +57,9 @@ function updateRoute(router) {
         assertProfileAccess(req.user, found);
         const profile = writes.register(found);
         const context = {user: req.user, writes};
+        // Decided on the card as stored, before the request changes it.
+        const mayAdminister = canAdministerCard(req.user, profile);
+        const storedCollaborator = String(profile.collaborationMatchmaker || '');
 
         const previousRelationshipStatus = String(
           profile.relationshipStatus || '',
@@ -130,6 +135,26 @@ function updateRoute(router) {
             delete updates.assignedMatchmaker;
           }
 
+          if (!mayAdminister && 'collaborationMatchmaker' in updates) {
+            const requested = String(updates.collaborationMatchmaker || '');
+            // A collaborator may leave the card, but not choose who follows.
+            const isLeaving =
+              !requested && storedCollaborator === String(req.user.id);
+
+            if (requested !== storedCollaborator && !isLeaving) {
+              // The app sends the field with every meeting save, so there it
+              // is ignored and the meeting itself still goes through.
+              if (!hasMeetingUpdate) {
+                throw createAccessError(
+                  'Only the assigned matchmaker can change the collaborator',
+                  'collaborator_change_forbidden',
+                  403,
+                );
+              }
+              delete updates.collaborationMatchmaker;
+            }
+          }
+
           if (updates.collaborationMatchmaker) {
             const collaborator = await resolveActiveMatchmaker(updates.collaborationMatchmaker);
             updates.collaborationMatchmaker = String(collaborator.id);
@@ -168,6 +193,10 @@ function updateRoute(router) {
         // Personal details are checked against the stored profile before any
         // field is applied, so a refused edit changes nothing.
         assertCanEditPersonalFields(req.user, profile, updates);
+
+        if (!mayAdminister) {
+          assertNoArchiveChange(updates, profile);
+        }
 
         // Renaming a candidate or changing their phone must not create a second
         // copy of an existing candidate. Checked only when name or phone changes,
@@ -208,6 +237,9 @@ function updateRoute(router) {
         ) {
           profile.status = 'archived';
           profile.archivedReason = relationshipStatus;
+        } else if (wasArchived && !mayAdminister) {
+          // Saving an archived card must not restore it.
+          profile.status = 'archived';
         } else if (profile.status === 'archived') {
           profile.status = 'active';
           profile.archivedReason = '';
@@ -253,6 +285,16 @@ function updateRoute(router) {
           // The partner was replaced by another profile. The old partner must
           // not keep pointing at this profile.
           await unlinkPartner(profile, context, previousPartnerId);
+        }
+
+        // Ending a link must not drop the collaborator for someone who may not
+        // choose one. Leaving the card is asked for explicitly.
+        if (
+          req.user.role === 'matchmaker' &&
+          !mayAdminister &&
+          updates.collaborationMatchmaker !== ''
+        ) {
+          profile.collaborationMatchmaker = storedCollaborator;
         }
 
         await syncPartnerRelationship(profile, relationshipStatus, context);
@@ -349,6 +391,37 @@ function updateRoute(router) {
       }
     },
   );
+}
+
+// For a caller who may not archive or restore. Engagement and marriage archive a
+// card as part of the relationship, and stay allowed.
+function assertNoArchiveChange(updates, stored) {
+  const next = {
+    relationshipStatus: stored.relationshipStatus,
+    ...updates,
+  };
+
+  if (isSettled({relationshipStatus: next.relationshipStatus})) {
+    return;
+  }
+
+  const wasArchived = stored.status === 'archived';
+  const restores =
+    wasArchived &&
+    (updates.status === 'active' ||
+      isSettled({relationshipStatus: stored.relationshipStatus}));
+  const archives =
+    (!wasArchived && updates.status === 'archived') ||
+    (Boolean(updates.archivedReason) &&
+      updates.archivedReason !== stored.archivedReason);
+
+  if (restores || archives) {
+    throw createAccessError(
+      'Only the assigned matchmaker or an admin can archive or restore',
+      'card_admin_forbidden',
+      403,
+    );
+  }
 }
 
 // A meeting with a date and time, and no engagement in the same request.

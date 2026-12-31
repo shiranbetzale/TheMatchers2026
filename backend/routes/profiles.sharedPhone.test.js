@@ -133,7 +133,7 @@ describe('account holder access to candidate profiles', () => {
     ]);
   });
 
-  test('an account holder can view, edit and archive their own child', async () => {
+  test('an account holder can view and edit their own child, but not archive it', async () => {
     const {token} = await accountHolder();
     const created = await createChild(token, child('לעריכה'));
     const id = created.body.profile._id;
@@ -152,7 +152,7 @@ describe('account holder access to candidate profiles', () => {
       .post(`/api/profiles/${id}/archive`)
       .set(auth(token))
       .send({reason: 'married'});
-    expect(archived.status).toBe(200);
+    expect(archived.status).toBe(403);
   });
 
   test('an account holder cannot view, edit or archive another account holder\'s child', async () => {
