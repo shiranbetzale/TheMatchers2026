@@ -51,7 +51,12 @@ export const useStep1Sections = ({values, onChangeMany}: UseStep1SectionsArgs) =
   const handlePress = (option?: Option) => {
     if (option?.name) {
       onChangeMany({
-        ...(option.name === 'gender' ? getGenderDependentResetValues() : {}),
+        // Tapping the already selected gender must not clear the answers
+        // that depend on it.
+        ...(option.name === 'gender' &&
+        String(option.id) !== String(values.genderOptionId || '')
+          ? getGenderDependentResetValues()
+          : {}),
         [option.name]: option.label,
         [`${option.name}OptionId`]: String(option.id),
         ...(option.name === 'zerem' && option.id !== 1 ? {hasidut: ''} : {}),

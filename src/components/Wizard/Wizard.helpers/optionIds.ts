@@ -1,4 +1,5 @@
 import {findFieldOptionByValue} from '../../../utils/formCompletion';
+import {parseArrayValue} from '../../../utils/GenerateField/parseValue';
 import {WizardFormValues} from '../Wizard.type';
 import {getAllWizardFields} from './fieldDefaults';
 import {normalizeGenderForWizard} from './genderStatus';
@@ -10,6 +11,22 @@ export const applyWizardOptionIds = (
   const nextValues = {...values};
 
   fields.forEach(field => {
+    // A multi-select saved by label or translated text is mapped to option ids,
+    // which is what the checkboxes compare against. Unknown values are kept.
+    if (field.fieldType === 'checkbox' && nextValues[field.id]) {
+      const selected = parseArrayValue(nextValues[field.id]);
+      const ids = selected.map(item => {
+        const option = findFieldOptionByValue(field, item);
+
+        return option ? String(option.id) : item;
+      });
+
+      if (ids.some((id, index) => id !== selected[index])) {
+        nextValues[field.id] = JSON.stringify(ids);
+      }
+      return;
+    }
+
     if (
       (field.fieldType !== 'radioButton' && field.fieldType !== 'select') ||
       !field.options?.length

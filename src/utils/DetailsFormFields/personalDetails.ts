@@ -200,7 +200,7 @@ export const personalDetailsFields: FormField[] = [
       },
       {
         id: 6,
-        name: 'halfCover',
+        name: 'typeOfHeadCover',
         label: 'halfCover',
         isShow: [{fieldId: 'gender', value: '2'}],
       },

@@ -106,6 +106,12 @@ export const useWizardFormState = () => {
   }, [formValues]);
 
   const isStepComplete = (step: number) => {
+    // Until the whole card has loaded, the form holds only its summary. Moving
+    // on or saving from it could replace saved values with defaults.
+    if (isEditMode && !loadedEditProfileId) {
+      return false;
+    }
+
     if (step === 1) {
       return (
         isFormComplete(detailsFormArray, formValues) &&

@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useState, useRef} from 'react';
 import {Pressable, View} from 'react-native';
 import {
   CommonActions,
@@ -337,6 +337,13 @@ const Wizard = () => {
   const [isLeaving, setIsLeaving] = useState(false);
   const isEditMode = route.params?.mode === 'edit';
 
+  // This screen stays mounted between visits. Each navigation to it brings new
+  // params, and each edit visit starts a fresh form that loads the card again.
+  const visit = useRef({params: route.params, count: 0});
+  if (visit.current.params !== route.params) {
+    visit.current = {params: route.params, count: visit.current.count + 1};
+  }
+
   useEffect(() => {
     let isMounted = true;
 
@@ -418,7 +425,10 @@ const Wizard = () => {
   }
 
   return (
-    <WizardContent isMultipleRegistration={registrationMode === 'multiple'} />
+    <WizardContent
+      key={isEditMode ? `edit-${visit.current.count}` : 'create'}
+      isMultipleRegistration={registrationMode === 'multiple'}
+    />
   );
 };
 

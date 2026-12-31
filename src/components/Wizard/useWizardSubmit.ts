@@ -175,6 +175,9 @@ export const useWizardSubmit = ({
       if (
         isEditMode &&
         formValues.matchCountOfChildren !== undefined &&
+        // An empty status means it was not loaded or was reset by the form,
+        // and the stored statuses stay, so the count stays with them.
+        Boolean(formValues.matchStatus) &&
         !isChildrenCountApplicable(formValues)
       ) {
         payload.matchCountOfChildren = '';
