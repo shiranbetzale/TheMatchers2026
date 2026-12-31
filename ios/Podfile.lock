@@ -1615,7 +1615,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-image-picker (8.3.0):
+  - react-native-image-picker (8.2.1):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2967,7 +2967,7 @@ SPEC CHECKSUMS:
   React-mutationobservernativemodule: a7f3dc483d3e0e0fade0ea00e2cc95e2e462e023
   react-native-date-picker: 906b5bc157f9c2b1bba2a841470581b9f73cb452
   react-native-get-random-values: bab4db6b74e5a9fb6c110d17b5d7a8ae5c87f805
-  react-native-image-picker: 62a3e629a8fd99e300a3a856c236a6cd596a12b0
+  react-native-image-picker: 09cea417bef3ee25008ad21d4426f9a1fc54ad84
   react-native-safe-area-context: 0bbcdfba5c4a1b3203276f1ed9128e3239fdf199
   React-NativeModulesApple: deba264b03bd79c6bd61014fa30e40321b5e443a
   React-networking: 905170b05255ad7025dd16e9d0cf5a7b9458208a
@@ -3000,7 +3000,7 @@ SPEC CHECKSUMS:
   React-utils: 892f56c9e4e0aeadce0391b181af87f419c41758
   React-webperformancenativemodule: 9d79deafb4623b6f7716abdf38294cd6a2f7d4d7
   ReactAppDependencyProvider: 25c9c516839be2c5e3d3344f95dc7da5f7e63fc2
-  ReactCodegen: 80ae80da22a485f8c6da186aafe206d72d6f4877
+  ReactCodegen: 7016a2114079361a2f1536b3c91a15ceb8eb7ca4
   ReactCommon: 7dfc3250793bf36cf221096ff59e1179e13eef7f
   ReactNativeDependencies: 7e1e3f5c58454181fbb84095c3dbb3669c446ae8
   RecaptchaInterop: 11e0b637842dfb48308d242afc3f448062325aba
@@ -3017,10 +3017,10 @@ SPEC CHECKSUMS:
   RNKeychain: a466fe205b0e2b8961455bb37ae20906b5bd09f2
   RNLocalize: 17bce0556e2d33fe1201c8cef53b3b7786e07612
   RNNotifee: 5e3b271e8ea7456a36eec994085543c9adca9168
-  RNReanimated: 53624cb3e5e89b8a555ec816d2aac15673fffb37
+  RNReanimated: dbe1365727409813696964826b407873304f4d51
   RNScreens: defb9f9bbe62721dc7b675e415ade001bd74a4bd
   RNSVG: 8efa5ad14ceb98fe56c03793bd55bc4bd30ad84b
-  RNWorklets: fd31f75cf5853c64460e9afe883fbaccec3e7c7f
+  RNWorklets: 4931990f73bc8f347586918b2e13f11dfadf3b75
   Yoga: e240fec777ff1f21ef42ccebbb44b6d262125855
 
 PODFILE CHECKSUM: 59a79e85b3bb56d445901df6f523935dc9e40aa1
