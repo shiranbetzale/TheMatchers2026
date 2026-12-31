@@ -692,7 +692,7 @@ describe('clearing saved fields', () => {
   };
   const stored = async profile => Profile.findById(profile.id);
 
-  test.each([{rabbiName: ''}, {matchArea: []}])(
+  test.each([{rabbiName: ''}, {city: ''}])(
     'the assigned matchmaker may clear %j, and nothing else changes',
     async body => {
       const {assigned, profile} = await setup();
@@ -700,7 +700,7 @@ describe('clearing saved fields', () => {
       const response = await editAs(assigned.token, profile.id, body);
 
       expect(response.status).toBe(200);
-      expect(await stored(profile)).toMatchObject({...body, city: 'בני ברק'});
+      expect(await stored(profile)).toMatchObject({matchArea: ['1'], ...body});
     },
   );
 
@@ -739,6 +739,142 @@ describe('clearing saved fields', () => {
         fullName: 'שם',
         phone: '0503888888',
       });
+    },
+  );
+});
+
+
+describe('a name kept only in `name` cannot be emptied', () => {
+  const setup = async () => {
+    const assigned = await account('matchmaker');
+    const profile = await storeProfile({
+      fullName: undefined,
+      name: 'רחל',
+      assignedMatchmaker: assigned.user.id,
+    });
+    return {assigned, profile};
+  };
+
+  test.each([{name: ''}, {name: '   '}, {name: null}, {fullName: ''}])(
+    '%j is refused',
+    async body => {
+      const {assigned, profile} = await setup();
+
+      const response = await editAs(assigned.token, profile.id, body);
+
+      expect(response.status).toBe(400);
+      expect((await Profile.findById(profile.id)).name).toBe('רחל');
+    },
+  );
+
+  test('emptying the unused `name` beside a full name is allowed', async () => {
+    const assigned = await account('matchmaker');
+    const profile = await storeProfile({
+      name: 'רחל',
+      assignedMatchmaker: assigned.user.id,
+    });
+
+    const response = await editAs(assigned.token, profile.id, {name: ''});
+
+    expect(response.status).toBe(200);
+  });
+});
+
+describe('required checkbox groups', () => {
+  const setup = async (fields = {}) => {
+    const assigned = await account('matchmaker');
+    const profile = await storeProfile({
+      assignedMatchmaker: assigned.user.id,
+      education: ['1'],
+      matchArea: ['1'],
+      matchBeardType: ['1'],
+      gender: 'female',
+      ...fields,
+    });
+    return {assigned, profile};
+  };
+
+  test.each([
+    [{education: []}],
+    [{education: ''}],
+    [{matchArea: '[]'}],
+    [{matchBeardType: []}],
+  ])('a saved selection cannot be emptied: %j', async body => {
+    const {assigned, profile} = await setup();
+
+    const response = await editAs(assigned.token, profile.id, body);
+
+    expect(response.status).toBe(400);
+    expect((await Profile.findById(profile.id)).education).toEqual(['1']);
+  });
+
+  test('a group that does not apply to the new gender may be emptied', async () => {
+    const {assigned, profile} = await setup();
+
+    const response = await editAs(assigned.token, profile.id, {
+      gender: 'male',
+      matchBeardType: [],
+    });
+
+    expect(response.status).toBe(200);
+  });
+
+  test('a card that never had a selection accepts an empty group from an older app', async () => {
+    const {assigned, profile} = await setup({education: undefined});
+
+    const response = await editAs(assigned.token, profile.id, {
+      education: [],
+      city: 'אשדוד',
+    });
+
+    expect(response.status).toBe(200);
+  });
+
+  test('create refuses a group sent empty and accepts one left out', async () => {
+    const matchmaker = await account('matchmaker');
+
+    const empty = await createAs(matchmaker.token, child('א', {matchStatus: []}));
+    const omitted = await createAs(matchmaker.token, child('ב'));
+
+    expect(empty.status).toBe(400);
+    expect(empty.body.field).toBe('matchStatus');
+    expect(omitted.status).toBe(201);
+  });
+});
+
+describe('a collaborator and the status field', () => {
+  const setup = async () => {
+    const assigned = await account('matchmaker');
+    const collaborator = await account('matchmaker');
+    const profile = await storeProfile({
+      assignedMatchmaker: assigned.user.id,
+      collaborationMatchmaker: collaborator.user.id,
+      status: 'active',
+      maritalStatus: 'divorcedStatus',
+    });
+    return {assigned, collaborator, profile};
+  };
+
+  test.each(['singleStatus', 'divorcedWithChildren', ''])(
+    'cannot change the marital status through status: %j',
+    async status => {
+      const {collaborator, profile} = await setup();
+
+      const response = await editAs(collaborator.token, profile.id, {status});
+
+      expect(response.status).toBe(403);
+      expect((await Profile.findById(profile.id)).status).toBe('active');
+    },
+  );
+
+  test.each(['divorcedStatus', 'divorced', 'active'])(
+    'may still send %j',
+    async status => {
+      const {collaborator, profile} = await setup();
+
+      const response = await editAs(collaborator.token, profile.id, {status});
+
+      expect(response.status).toBe(200);
     },
   );
 });
@@ -807,78 +943,5 @@ describe('the matchmaker phone on a card', () => {
     expect((await phoneOf(admin.token, profile.id)).matcherPhone).toBe(
       '0501111111',
     );
-  });
-});
-
-describe('a collaborator and the status field', () => {
-  const setup = async () => {
-    const assigned = await account('matchmaker');
-    const collaborator = await account('matchmaker');
-    const profile = await storeProfile({
-      assignedMatchmaker: assigned.user.id,
-      collaborationMatchmaker: collaborator.user.id,
-      status: 'active',
-      maritalStatus: 'divorcedStatus',
-    });
-    return {assigned, collaborator, profile};
-  };
-
-  test.each(['singleStatus', 'divorcedWithChildren', ''])(
-    'cannot change the marital status through status: %j',
-    async status => {
-      const {collaborator, profile} = await setup();
-
-      const response = await editAs(collaborator.token, profile.id, {status});
-
-      expect(response.status).toBe(403);
-      expect((await Profile.findById(profile.id)).status).toBe('active');
-    },
-  );
-
-  test.each(['divorcedStatus', 'divorced', 'active'])(
-    'may still send %j',
-    async status => {
-      const {collaborator, profile} = await setup();
-
-      const response = await editAs(collaborator.token, profile.id, {status});
-
-      expect(response.status).toBe(200);
-    },
-  );
-});
-
-describe('a name kept only in `name` cannot be emptied', () => {
-  const setup = async () => {
-    const assigned = await account('matchmaker');
-    const profile = await storeProfile({
-      fullName: undefined,
-      name: 'רחל',
-      assignedMatchmaker: assigned.user.id,
-    });
-    return {assigned, profile};
-  };
-
-  test.each([{name: ''}, {name: '   '}, {name: null}, {fullName: ''}])(
-    '%j is refused',
-    async body => {
-      const {assigned, profile} = await setup();
-
-      const response = await editAs(assigned.token, profile.id, body);
-
-      expect(response.status).toBe(400);
-      expect((await Profile.findById(profile.id)).name).toBe('רחל');
-    },
-  );
-
-  test('emptying the unused `name` beside a full name is allowed', async () => {
-    const assigned = await account('matchmaker');
-    const profile = await storeProfile({
-      name: 'רחל',
-      assignedMatchmaker: assigned.user.id,
-    });
-
-    const response = await editAs(assigned.token, profile.id, {name: ''});
-
-    expect(response.status).toBe(200);
   });
 });

@@ -16,7 +16,6 @@ import {getSessionUser} from '../../services/session';
 import {Option} from '../../utils/FormFields.type';
 import {WizardFormValues, WizardStep} from './Wizard.type';
 import {
-  applyCandidateRangeDefaults,
   clearRelationshipValues,
   DEPENDENTS,
   getInitialEditValues,
@@ -58,20 +57,16 @@ export const useWizardFormState = () => {
   }, []);
   const [wizardStep, setWizardStep] = useState<number>(1);
   const [submitErrorKey, setSubmitErrorKey] = useState<string | null>(null);
-  const [formValues, setFormValues] = useState<WizardFormValues>(() =>
-    applyCandidateRangeDefaults({
-      ...(isEditMode ? getInitialEditValues() : getNewCandidateDefaultValues()),
-      ...(routeParams?.restoreToAvailable
-        ? clearRelationshipValues(getWizardValuesFromCard(routeParams?.card))
-        : getWizardValuesFromCard(routeParams?.card)),
-      ...(routeParams?.candidatePhone
-        ? {phone: routeParams.candidatePhone}
-        : {}),
-      ...(routeParams?.matchmakerPhone
-        ? {matcherPhone: routeParams.matchmakerPhone}
-        : {}),
-    }),
-  );
+  const [formValues, setFormValues] = useState<WizardFormValues>(() => ({
+    ...(isEditMode ? getInitialEditValues() : getNewCandidateDefaultValues()),
+    ...(routeParams?.restoreToAvailable
+      ? clearRelationshipValues(getWizardValuesFromCard(routeParams?.card))
+      : getWizardValuesFromCard(routeParams?.card)),
+    ...(routeParams?.candidatePhone ? {phone: routeParams.candidatePhone} : {}),
+    ...(routeParams?.matchmakerPhone
+      ? {matcherPhone: routeParams.matchmakerPhone}
+      : {}),
+  }));
   // The signed-in account's phone, used to prefill a new candidate's phone.
   const [accountPhone, setAccountPhone] = useState('');
   const [fieldErrors, setFieldErrors] = useState<WizardFormValues>({});
@@ -88,15 +83,13 @@ export const useWizardFormState = () => {
     setWizardStep(1);
     setSubmitErrorKey(null);
     setFieldErrors({});
-    setFormValues(
-      applyCandidateRangeDefaults({
-        ...getNewCandidateDefaultValues(),
-        ...(accountPhone ? {phone: accountPhone} : {}),
-        ...(routeParams?.matchmakerPhone
-          ? {matcherPhone: routeParams.matchmakerPhone}
-          : {}),
-      }),
-    );
+    setFormValues({
+      ...getNewCandidateDefaultValues(),
+      ...(accountPhone ? {phone: accountPhone} : {}),
+      ...(routeParams?.matchmakerPhone
+        ? {matcherPhone: routeParams.matchmakerPhone}
+        : {}),
+    });
   };
 
   useEffect(() => {
@@ -117,11 +110,17 @@ export const useWizardFormState = () => {
     setFieldErrors(validateWizardValues(formValues));
   }, [formValues]);
 
-  const isStepComplete = (step: number) => {
+  // `checkFields` is off for someone who cannot change the candidate's details:
+  // details missing from the card must not stop their save.
+  const isStepComplete = (step: number, {checkFields = true} = {}) => {
     // Until the whole card has loaded, the form holds only its summary. Moving
     // on or saving from it could replace saved values with defaults.
     if (isEditMode && !loadedEditProfileId) {
       return false;
+    }
+
+    if (!checkFields) {
+      return true;
     }
 
     if (step === 1) {
@@ -150,18 +149,10 @@ export const useWizardFormState = () => {
       userEdits.current.cleared.delete(id);
     }
 
-    setFormValues(currentValues => {
-      const normalizedValue = normalizeWizardFieldValue(id, value);
-      const nextValues = applyCandidateRangeDefaults(
-        {
-          ...currentValues,
-          [id]: normalizedValue,
-        },
-        currentValues,
-      );
-
-      return nextValues;
-    });
+    setFormValues(currentValues => ({
+      ...currentValues,
+      [id]: normalizeWizardFieldValue(id, value),
+    }));
   };
 
   // Called for changes that set several fields. A field emptied this way was
@@ -193,20 +184,15 @@ export const useWizardFormState = () => {
         }
       });
 
-      const normalizedValues = Object.fromEntries(
-        Object.entries(resolved).map(([id, value]) => [
-          id,
-          normalizeWizardFieldValue(id, value),
-        ]),
-      );
-
-      return applyCandidateRangeDefaults(
-        {
-          ...currentValues,
-          ...normalizedValues,
-        },
-        currentValues,
-      );
+      return {
+        ...currentValues,
+        ...Object.fromEntries(
+          Object.entries(resolved).map(([id, value]) => [
+            id,
+            normalizeWizardFieldValue(id, value),
+          ]),
+        ),
+      };
     });
   };
 

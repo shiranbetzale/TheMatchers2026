@@ -289,3 +289,21 @@ describe('a stale children count on a male Cohen card', () => {
     expect(response.status).toBe(403);
   });
 });
+
+describe('saved ranges cannot be emptied', () => {
+  test.each([
+    [{matchRangeAges: ''}],
+    [{matchRangeHeights: []}],
+    [{matchCountOfChildren: ''}],
+  ])('%j', async body => {
+    const profile = await card({
+      assignedMatchmaker: assigned.user.id,
+      matchStatus: ['4'],
+      matchRangeAges: [20, 30],
+      matchRangeHeights: [160, 170],
+      matchCountOfChildren: [0, 2],
+    });
+
+    expect((await put(assigned, profile, body)).status).toBe(400);
+  });
+});

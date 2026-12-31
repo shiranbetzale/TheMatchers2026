@@ -625,5 +625,8 @@
   "defaultImageHint": "The picture marked with V is the default and will be shown on the matched candidate's card",
   "notifConsentMatchmaker": "You confirm that you receive notifications from the system.",
   "notifConsentCandidate": "I agree to receive notifications from my matchmaker and from the system about the matching process.",
-  "notifConsentPrefix": "I have read and agree to the Terms of Use and Privacy Policy. "
+  "notifConsentPrefix": "I have read and agree to the Terms of Use and Privacy Policy. ",
+  "rangeNotSaved": "No range saved. Without age and height ranges this card gets no matches",
+  "rangeSaveSuggested": "Save the range shown",
+  "countRangeNotSaved": "No range saved for the number of children"
 }

@@ -1,7 +1,12 @@
-import {act, renderHook} from '@testing-library/react-native';
+import React from 'react';
+import {act, fireEvent, render, renderHook, screen} from '@testing-library/react-native';
 import {useWizardFormState} from './useWizardFormState';
-import {buildEditPayload} from './Wizard.helpers';
+import {buildEditPayload, buildProfilePayload} from './Wizard.helpers';
 import {getOptionSelectionValues} from '../../screens/Step1Screen/Step1Screen.helpers';
+import Step2Screen from '../../screens/Step2Screen/Step2Screen';
+import detailsFormArray from '../../utils/DetailsFormFields';
+import matchFormArray from '../../utils/MatchFormFields';
+import {isFormComplete} from '../../utils/formCompletion';
 import {scoreOneWay} from '../../utils/matchScoring/scoreOneWay';
 import api from '../../services/api';
 
@@ -156,6 +161,124 @@ describe('changing a saved gender or community and changing it back', () => {
   });
 });
 
+describe('required checkbox groups', () => {
+  const groups = (fields: typeof detailsFormArray) =>
+    fields.filter(field => field.fieldType === 'checkbox').map(field => field.id);
+
+  // Every visible field filled, for a female candidate.
+  const filled = (fields: typeof detailsFormArray) => ({
+    ...Object.fromEntries(
+      fields.map(field => [
+        field.id,
+        field.fieldType === 'checkbox'
+          ? JSON.stringify([String(field.options![0].id)])
+          : 'x',
+      ]),
+    ),
+    gender: 'female',
+    genderOptionId: '2',
+  });
+
+  it('covers all three steps: Step 3 has no checkbox group', () => {
+    expect(groups(detailsFormArray)).toEqual(['education']);
+    expect(groups(matchFormArray)).toHaveLength(9);
+  });
+
+  it.each([
+    ...groups(detailsFormArray).map(id => [detailsFormArray, id] as const),
+    ...groups(matchFormArray)
+      .filter(id => id !== 'matchStatus')
+      .map(id => [matchFormArray, id] as const),
+  ])('blocks Next and Save without a selection (%#: %s)', (fields, id) => {
+    expect(isFormComplete(fields, filled(fields))).toBe(true);
+    expect(isFormComplete(fields, {...filled(fields), [id]: '[]'})).toBe(false);
+  });
+
+  it('requires a status selection too', () => {
+    const values = {...filled(matchFormArray), matchStatus: ''};
+
+    expect(isFormComplete(matchFormArray, values)).toBe(false);
+  });
+
+  it('does not count a selection whose option is hidden', () => {
+    const maleCohen = {
+      ...filled(matchFormArray),
+      gender: 'male',
+      genderOptionId: '1',
+      isCohen: 'true',
+      matchStatus: '["3"]',
+    };
+
+    expect(isFormComplete(matchFormArray, maleCohen)).toBe(false);
+  });
+
+  it('does not require a group that is not shown', () => {
+    const male = {
+      ...filled(matchFormArray),
+      gender: 'male',
+      genderOptionId: '1',
+      matchBeardType: '',
+      matchClothes: '',
+      matchWhatWorks: '["3"]',
+    };
+
+    expect(isFormComplete(matchFormArray, male)).toBe(true);
+  });
+
+  it('accepts a switch answered either way or not touched', () => {
+    for (const isSmoker of ['true', 'false', '']) {
+      expect(
+        isFormComplete(detailsFormArray, {
+          ...filled(detailsFormArray),
+          isSmoker,
+        }),
+      ).toBe(true);
+    }
+  });
+});
+
+describe('age and height preference ranges', () => {
+  it('are not stored for a new candidate until chosen', async () => {
+    mockParams = {};
+    const {result} = await renderHook(() => useWizardFormState());
+    await act(async () => {
+      result.current.updateFormValue('age', '22');
+      result.current.updateFormValue('hight', '1.66');
+    });
+
+    const payload = buildProfilePayload(result.current.formValues);
+
+    expect(payload).not.toHaveProperty('matchRangeAges');
+    expect(payload).not.toHaveProperty('matchRangeHeights');
+  });
+
+  it('keeps a saved range when the height changes', async () => {
+    const form = await open({...female, hight: '1.66', matchRangeHeights: [166, 176]});
+    await act(async () => form.result.current.updateFormValue('hight', '1.70'));
+
+    expect(form.sent()).toEqual({hight: '1.70'});
+  });
+
+  it('says a range is not saved, and saves the suggestion only on request', async () => {
+    const onChange = jest.fn();
+    await render(
+      <Step2Screen
+        values={{gender: 'female', genderOptionId: '2', age: '22'}}
+        fieldErrors={{}}
+        onChange={onChange}
+        onChangeMany={jest.fn()}
+      />,
+    );
+
+    expect(screen.getAllByText('rangeNotSaved')).toHaveLength(2);
+    expect(onChange).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getAllByText('rangeSaveSuggested')[0]);
+
+    expect(onChange).toHaveBeenCalledWith('matchRangeAges', '[22,32]');
+  });
+});
+
 describe('matching ignores preferences the form does not show', () => {
   it.each([
     [{gender: 'female', matchZerem: 'litvish', matchHasidut: 'גור'}, {hasidut: 'גור'}],
@@ -175,5 +298,81 @@ describe('matching ignores preferences the form does not show', () => {
         {hasidut: 'גור'},
       ).score,
     ).toBe(5);
+  });
+});
+
+describe('ranges are required for a new candidate', () => {
+  const ranges = matchFormArray.filter(field => field.fieldType === 'range');
+  const chosen = {
+    matchStatus: '["4"]',
+    matchRangeAges: '[20,30]',
+    matchRangeHeights: '[160,170]',
+    matchCountOfChildren: '[0,2]',
+  };
+
+  it.each(['matchRangeAges', 'matchRangeHeights', 'matchCountOfChildren'])(
+    'blocks Next until %s is chosen',
+    id => {
+      expect(isFormComplete(ranges, chosen)).toBe(true);
+      expect(isFormComplete(ranges, {...chosen, [id]: ''})).toBe(false);
+    },
+  );
+});
+
+describe('editing a card with missing selections and ranges', () => {
+  const sparse = {
+    ...female,
+    education: ['1'],
+    matchStatus: ['4'],
+  };
+  const exempt = (values: Record<string, string>) =>
+    JSON.parse(values.legacyEmptyFields);
+
+  it('does not require what the card never had', async () => {
+    const form = await open(sparse);
+
+    expect(exempt(form.values())).toEqual(
+      expect.arrayContaining([
+        'matchArea',
+        'matchRangeAges',
+        'matchRangeHeights',
+        'matchCountOfChildren',
+      ]),
+    );
+    expect(isFormComplete(detailsFormArray, form.values())).toBe(
+      isFormComplete(detailsFormArray, {
+        ...form.values(),
+        legacyEmptyFields: '',
+      }),
+    );
+    expect(form.sent()).toEqual({});
+  });
+
+  it('still requires a saved selection to stay selected', async () => {
+    const form = await open(sparse);
+
+    expect(exempt(form.values())).not.toContain('education');
+    expect(exempt(form.values())).not.toContain('matchStatus');
+    expect(
+      isFormComplete(
+        matchFormArray.filter(field => field.id === 'matchStatus'),
+        {...form.values(), matchStatus: '[]'},
+      ),
+    ).toBe(false);
+  });
+
+  it('requires the children count once a change makes it apply', async () => {
+    const form = await open({...female, matchStatus: ['1']});
+
+    expect(exempt(form.values())).not.toContain('matchCountOfChildren');
+  });
+
+  it('lets a collaborator save despite missing details', async () => {
+    const form = await open(female);
+
+    expect(form.result.current.isStepComplete(1)).toBe(false);
+    expect(
+      form.result.current.isStepComplete(1, {checkFields: false}),
+    ).toBe(true);
   });
 });

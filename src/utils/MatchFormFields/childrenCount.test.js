@@ -38,10 +38,15 @@ describe('partner children-count field', () => {
     ).toBe(false);
   });
 
-  it('never blocks completing the step', () => {
-    const values = {matchStatus: selected('4'), matchCountOfChildren: ''};
+  it('has to be chosen while it is shown, and only then', () => {
+    const complete = matchStatus =>
+      isFormComplete(
+        [childrenField],
+        {matchStatus, matchCountOfChildren: ''},
+      );
 
-    expect(isFormComplete([childrenField], values)).toBe(true);
+    expect(complete(selected('4'))).toBe(false);
+    expect(complete(selected('1'))).toBe(true);
   });
 });
 

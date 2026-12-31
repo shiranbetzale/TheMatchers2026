@@ -175,6 +175,13 @@ const WizardContent = ({isMultipleRegistration}: WizardContentProps) => {
       Boolean(sessionUserId) &&
       String(sessionUserId) === String(formValues.assignedMatchmaker || ''));
 
+  // A collaborating matchmaker may not change the candidate's details.
+  const isCollaborator =
+    isEditMode &&
+    sessionRole === 'matchmaker' &&
+    Boolean(sessionUserId) &&
+    String(sessionUserId) !== String(formValues.assignedMatchmaker || '');
+
   const exitEditWithoutSaving = () => {
     if (navigation.canGoBack()) {
       navigation.goBack();
@@ -234,7 +241,10 @@ const WizardContent = ({isMultipleRegistration}: WizardContentProps) => {
     isLastStep && needsCandidatePermission && !hasCandidatePermission;
 
   const btnBProps: WizardBtnType = {
-    isBtnDis: isSubmitting || !isStepComplete(wizardStep) || isPermissionMissing,
+    isBtnDis:
+      isSubmitting ||
+      !isStepComplete(wizardStep, {checkFields: !isCollaborator}) ||
+      isPermissionMissing,
     btnTxt:
       wizardStep === wizardSteps.length
         ? isEditMode

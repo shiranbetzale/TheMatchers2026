@@ -6,6 +6,7 @@ import {CustomRangeType} from './CustomRange.type';
 import MultiSlider from '@ptomasroos/react-native-multi-slider';
 import {useLanguage} from '../../utils/LanguageProvider';
 import {useRangeState} from './useRangeState';
+import CustomButton from '../CustomButton/CustomButton';
 import RangeStepper from './RangeStepper';
 
 const CustomRange = (props: CustomRangeType) => {
@@ -16,6 +17,7 @@ const CustomRange = (props: CustomRangeType) => {
     maxRange = 10,
     step = 1,
     value,
+    unsavedNotice,
     onChange,
   } = props;
   const {isRTL} = useLanguage();
@@ -65,6 +67,20 @@ const CustomRange = (props: CustomRangeType) => {
           isRTL ? styles.textRight : styles.textLeft,
         ]}
       />
+      {unsavedNotice ? (
+        <View style={styles.unsavedRow}>
+          <CustomText text={unsavedNotice} customStyle={styles.unsavedText} />
+          <CustomButton
+            unstyled
+            onPress={() => onChange?.(rangeValues)}
+            style={styles.unsavedButton}>
+            <CustomText
+              text="rangeSaveSuggested"
+              customStyle={styles.unsavedButtonText}
+            />
+          </CustomButton>
+        </View>
+      ) : null}
       <View style={styles.rangeContainer}>
         <View style={isSmallSize ? styles.smallRange : styles.range}>
           <MultiSlider

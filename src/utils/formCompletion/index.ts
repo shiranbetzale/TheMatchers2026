@@ -6,6 +6,8 @@ export {
 } from './conditions';
 export {getVisibleOptions, getVisibleFields} from './visibility';
 export {
+  LEGACY_EMPTY_KEY,
+  getLegacyEmptyFields,
   isRequiredFormField,
   isRequiredFieldComplete,
   isSectionComplete,

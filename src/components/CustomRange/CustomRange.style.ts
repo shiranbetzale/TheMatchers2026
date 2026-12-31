@@ -72,6 +72,28 @@ export const styles = StyleSheet.create({
   selectedStyle: {
     backgroundColor: Colors.darkGreen
   },
+  unsavedRow: {
+    width: '100%',
+    alignItems: 'center',
+    rowGap: GeneralStyle.spacing.xs,
+    marginTop: GeneralStyle.spacing.xs,
+  },
+  unsavedText: {
+    ...FontsStyle.text,
+    color: Colors.goldDark,
+    textAlign: 'center',
+  },
+  unsavedButton: {
+    paddingHorizontal: GeneralStyle.spacing.sm,
+    paddingVertical: GeneralStyle.spacing.xs,
+    borderRadius: GeneralStyle.radius.sm,
+    borderWidth: 1,
+    borderColor: Colors.goldDark,
+  },
+  unsavedButtonText: {
+    ...FontsStyle.text,
+    color: Colors.darkGreen,
+  },
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -111,7 +111,7 @@ describe('what an edit sends', () => {
     });
   });
 
-  describe('suggested ranges', () => {
+  describe('age and height ranges', () => {
     it('are not saved for a card without them, even after a height change', async () => {
       const form = await open();
       await form.type('hight', '1.70');

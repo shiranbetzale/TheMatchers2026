@@ -1,4 +1,7 @@
-import {normalizeWizardFieldValue} from '../../../utils/formCompletion';
+import {
+  LEGACY_EMPTY_KEY,
+  normalizeWizardFieldValue,
+} from '../../../utils/formCompletion';
 import {isChildrenCountApplicable} from '../../../utils/MatchFormFields/childrenCount';
 import {applyNameToPayload} from '../../../utils/personName';
 import {WizardFormValues} from '../Wizard.type';
@@ -92,6 +95,7 @@ export const buildProfilePayload = (
     delete payload.matchCountOfChildren;
   }
 
+  delete payload[LEGACY_EMPTY_KEY];
   delete payload.isEngaged;
   delete payload.isMarried;
 

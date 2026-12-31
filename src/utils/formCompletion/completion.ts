@@ -1,9 +1,18 @@
 import {FormField} from '../FormFields.type';
+import {parseArrayValue} from '../GenerateField/parseValue';
 import {OPTIONAL_FIELD_IDS} from './fieldIdSets';
-import {getVisibleFields} from './visibility';
+import {findFieldOptionByValue} from './optionMatching';
+import {getVisibleFields, getVisibleOptions} from './visibility';
 
 const isFilled = (value: unknown) =>
   value !== undefined && value !== null && String(value).trim().length > 0;
+
+// Set when a saved card is opened: the selections and ranges it never had.
+// Editing such a card does not require them.
+export const LEGACY_EMPTY_KEY = 'legacyEmptyFields';
+
+const isLegacyEmpty = (fieldId: string, values: Record<string, string>) =>
+  parseArrayValue(values[LEGACY_EMPTY_KEY]).includes(fieldId);
 
 export const isRequiredFormField = (
   field: FormField,
@@ -11,19 +20,38 @@ export const isRequiredFormField = (
 ) =>
   !field.isOptional?.(values) &&
   !OPTIONAL_FIELD_IDS.has(field.id) &&
-  field.fieldType !== 'switch' &&
-  field.fieldType !== 'range' &&
-  field.fieldType !== 'checkbox';
+  !isLegacyEmpty(field.id, values) &&
+  field.fieldType !== 'switch';
+
+// A checkbox group needs at least one selected option among those shown.
+const hasSelectedOption = (
+  field: FormField,
+  values: Record<string, string>,
+  allFields: FormField[],
+) => {
+  const options = getVisibleOptions(field, values, allFields);
+
+  if (!options?.length) {
+    return true;
+  }
+
+  return parseArrayValue(values[field.id]).some(item =>
+    findFieldOptionByValue({...field, options}, item),
+  );
+};
 
 export const isRequiredFieldComplete = (
   field: FormField,
   values: Record<string, string>,
+  allFields: FormField[] = [field],
 ) => {
   if (!isRequiredFormField(field, values)) {
     return true;
   }
 
-  return isFilled(values[field.id]);
+  return field.fieldType === 'checkbox'
+    ? hasSelectedOption(field, values, allFields)
+    : isFilled(values[field.id]);
 };
 
 export const isSectionComplete = (
@@ -32,7 +60,7 @@ export const isSectionComplete = (
   allFields = fields,
 ) =>
   getVisibleFields(fields, values, allFields).every(field =>
-    isRequiredFieldComplete(field, values),
+    isRequiredFieldComplete(field, values, allFields),
   );
 
 export const isFormComplete = (
@@ -40,7 +68,7 @@ export const isFormComplete = (
   values: Record<string, string>,
 ) =>
   getVisibleFields(fields, values, fields).every(field =>
-    isRequiredFieldComplete(field, values),
+    isRequiredFieldComplete(field, values, fields),
   );
 
 export const hasVisibleFieldErrors = (
@@ -51,3 +79,21 @@ export const hasVisibleFieldErrors = (
   getVisibleFields(fields, values, fields).some(field =>
     Boolean(errors[field.id]),
   );
+
+// The checkbox groups and ranges a saved card has no value for. A field that is
+// shown only under a condition counts only when it was shown.
+export const getLegacyEmptyFields = (
+  fields: FormField[],
+  values: Record<string, string>,
+) =>
+  fields
+    .filter(
+      field => field.fieldType === 'checkbox' || field.fieldType === 'range',
+    )
+    .filter(
+      field =>
+        field.fieldType === 'checkbox' ||
+        getVisibleFields([field], values, fields).length > 0,
+    )
+    .filter(field => !isRequiredFieldComplete(field, values, fields))
+    .map(field => field.id);

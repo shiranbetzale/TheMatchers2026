@@ -43,10 +43,19 @@ describe('isFieldVisible / condition matching', () => {
 });
 
 describe('isRequiredFormField', () => {
-  test('switch, range and checkbox fields are never required', () => {
+  test('switch fields are never required', () => {
     expect(isRequiredFormField(inputField('a', {fieldType: 'switch'}))).toBe(false);
-    expect(isRequiredFormField(inputField('b', {fieldType: 'range'}))).toBe(false);
-    expect(isRequiredFormField(inputField('c', {fieldType: 'checkbox'}))).toBe(false);
+  });
+
+  test('a range is required, unless the saved card never had it', () => {
+    const range = inputField('b', {fieldType: 'range'});
+
+    expect(isRequiredFormField(range)).toBe(true);
+    expect(isRequiredFormField(range, {legacyEmptyFields: '["b"]'})).toBe(false);
+  });
+
+  test('a checkbox group is required', () => {
+    expect(isRequiredFormField(inputField('c', {fieldType: 'checkbox'}))).toBe(true);
   });
 
   test('rabbiName and rabbiPhone are optional by id', () => {

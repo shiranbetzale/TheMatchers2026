@@ -4,12 +4,37 @@ import {
   WizardFormValues,
 } from '../../components/Wizard/Wizard.type';
 import {getNewCandidateDefaultValues} from '../../components/Wizard/Wizard.helpers';
+import {getSuggestedRange} from '../../components/Wizard/Wizard.helpers/rangeValues';
 import {getSessionUser} from '../../services/session';
 import {
   loadCandidateWizardDraft,
   saveCandidateWizardDraft,
 } from '../../services/wizardDraft';
 import {hasCandidateInput} from './Step1Screen.helpers';
+
+// Marks a draft whose ranges were all chosen by the person.
+const CHOSEN_RANGES_KEY = 'draftRangesChosen';
+
+// Earlier versions wrote suggested age and height ranges into the form, and so
+// into the draft. In an unmarked draft a range equal to the suggestion is
+// dropped, so it is not saved without being chosen.
+const readDraftValues = (draft: WizardFormValues): WizardFormValues => {
+  const {[CHOSEN_RANGES_KEY]: isMarked, ...values} = draft;
+
+  if (isMarked) {
+    return values;
+  }
+
+  ['matchRangeAges', 'matchRangeHeights'].forEach(id => {
+    const suggested = getSuggestedRange(id, values);
+
+    if (suggested && values[id] === JSON.stringify(suggested)) {
+      delete values[id];
+    }
+  });
+
+  return values;
+};
 
 type UseStep1DraftSyncArgs = {
   values: WizardFormValues;
@@ -66,21 +91,22 @@ export const useStep1DraftSync = ({
           return;
         }
 
+        const restored = draft ? readDraftValues(draft) : null;
         const sessionPhone = String(sessionUser?.phone || '').trim();
         const currentValues = valuesRef.current;
 
         // Fields typed while the draft was loading are kept, so the draft is
         // not applied over them.
         const canRestoreDraft =
-          Boolean(draft) &&
-          Object.keys(draft ?? {}).length > 0 &&
+          Boolean(restored) &&
+          Object.keys(restored ?? {}).length > 0 &&
           !hasCandidateInput(currentValues, getNewCandidateDefaultValues());
 
-        if (canRestoreDraft && draft) {
+        if (canRestoreDraft && restored) {
           // A phone the candidate typed or was given always wins over the draft.
           onChangeManyRef.current({
-            ...draft,
-            phone: currentValues.phone || draft.phone || sessionPhone,
+            ...restored,
+            phone: currentValues.phone || restored.phone || sessionPhone,
           });
           return;
         }
@@ -109,7 +135,7 @@ export const useStep1DraftSync = ({
       return;
     }
 
-    saveCandidateWizardDraft(values).catch(error => {
+    saveCandidateWizardDraft({...values, [CHOSEN_RANGES_KEY]: '1'}).catch(error => {
       console.warn('Failed to save candidate wizard draft', error);
     });
   }, [isEnabled, isHydrated, values]);

@@ -6,14 +6,10 @@ import {buildProfilePayload, ProfilePayload} from './payload';
 // The card as it was loaded for editing.
 export type EditBaseline = {
   values: WizardFormValues;
-  // Range fields the saved card has. The others only show a suggested range.
-  storedRanges: string[];
 };
 
 // What the person did in this edit, as opposed to what the form did by itself.
 export type UserEdits = {edited: Set<string>; cleared: Set<string>};
-
-export const RANGE_FIELD_IDS = ['matchRangeAges', 'matchRangeHeights'];
 
 const RELATIONSHIP_INPUTS = [
   'isEngaged',
@@ -114,13 +110,6 @@ export const buildEditPayload = (
       (edits.cleared.has(key) || resetByChange.has(key))
     ) {
       changes[key] = Array.isArray(next[key]) ? [] : '';
-    }
-  });
-
-  // A suggested range is saved only when the person set it.
-  RANGE_FIELD_IDS.forEach(id => {
-    if (!baseline.storedRanges.includes(id) && !edits.edited.has(id)) {
-      delete changes[id];
     }
   });
 

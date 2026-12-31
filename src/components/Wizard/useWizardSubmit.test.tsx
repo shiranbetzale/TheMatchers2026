@@ -277,7 +277,6 @@ describe('useWizardSubmit partner children count', () => {
           ...baseValues,
           ...(values.matchCountOfChildren === undefined ? {} : loaded),
         },
-        storedRanges: [],
       },
       isEditMode,
       resolveEditProfileIdForSave: async () => 'p1',
@@ -356,7 +355,7 @@ describe('useWizardSubmit edit payload', () => {
     });
 
   test('an untouched card is saved without rewriting any field', async () => {
-    const {hook} = await edit({values: baseValues, storedRanges: []});
+    const {hook} = await edit({values: baseValues});
 
     await submit(hook);
 

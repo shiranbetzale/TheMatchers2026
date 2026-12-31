@@ -2,6 +2,7 @@ import React, {useEffect, useMemo} from 'react';
 import matchFormArray from '../../utils/MatchFormFields';
 import {isChildrenCountApplicable} from '../../utils/MatchFormFields/childrenCount';
 import {isCohenPreferenceHidden} from '../../utils/MatchFormFields/applicablePreferences';
+import {getSuggestedRange} from '../../components/Wizard/Wizard.helpers/rangeValues';
 import CustomCollapse from '../../components/CustomCollapse/CustomCollapse';
 import {groupBy} from '../../utils/generalFunction';
 import {CollapseSingleType} from '../../components/CustomCollapse/CustomCollapse.type';
@@ -107,11 +108,21 @@ const Step2Screen = (props: WizardStepComponentProps) => {
         ...section,
         data: section.data.map(field => ({
           ...field,
-          isRequired: isRequiredFormField(field),
+          isRequired: isRequiredFormField(field, values),
           errorText: fieldErrors[field.id],
           options: getVisibleOptions(field, values, matchFormArray),
           value: values[field.id] ?? '',
           contextValues: partnerContextValues,
+          ...(field.fieldType === 'range' && !values[field.id]
+            ? {
+                suggestedRange: getSuggestedRange(field.id, values),
+                // Matching needs both the age and the height range.
+                unsavedNotice:
+                  field.id === 'matchCountOfChildren'
+                    ? 'countRangeNotSaved'
+                    : 'rangeNotSaved',
+              }
+            : {}),
           onChangeText: (value: string) => onChange(field.id, value),
         })),
       }))}

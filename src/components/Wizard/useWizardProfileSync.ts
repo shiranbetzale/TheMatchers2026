@@ -2,20 +2,22 @@ import {useEffect} from 'react';
 import {RouteProp} from '@react-navigation/native';
 import {Option} from '../../utils/FormFields.type';
 import api from '../../services/api';
+import {
+  getLegacyEmptyFields,
+  LEGACY_EMPTY_KEY,
+} from '../../utils/formCompletion';
 import {RootStackParamList} from '../MainStackNavigation/MainStackNavigation.type';
 import {WizardFormValues} from './Wizard.type';
 import {
-  applyCandidateRangeDefaults,
   buildMatchmakerOptions,
   clearRelationshipValues,
   EditBaseline,
+  getAllWizardFields,
   getInitialEditValues,
   getNewCandidateDefaultValues,
   getProfileId,
   getWizardValuesFromCard,
   getWizardValuesFromProfile,
-  isEmptyValue,
-  RANGE_FIELD_IDS,
 } from './Wizard.helpers';
 
 type WizardRouteParams = RouteProp<RootStackParamList, 'Wizard'>['params'];
@@ -63,18 +65,16 @@ export const useWizardProfileSync = ({
     setSubmitErrorKey(null);
     setFieldErrors({});
     setFormValues({
-      ...applyCandidateRangeDefaults({
-        ...getNewCandidateDefaultValues(),
-        // The account phone prefills a new candidate; Step 1 does the same on
-        // first open once the saved draft has loaded.
-        ...(accountPhone ? {phone: accountPhone} : {}),
-        ...(routeParams?.candidatePhone
-          ? {phone: routeParams.candidatePhone}
-          : {}),
-        ...(routeParams?.matchmakerPhone
-          ? {matcherPhone: routeParams.matchmakerPhone}
-          : {}),
-      }),
+      ...getNewCandidateDefaultValues(),
+      // The account phone prefills a new candidate; Step 1 does the same on
+      // first open once the saved draft has loaded.
+      ...(accountPhone ? {phone: accountPhone} : {}),
+      ...(routeParams?.candidatePhone
+        ? {phone: routeParams.candidatePhone}
+        : {}),
+      ...(routeParams?.matchmakerPhone
+        ? {matcherPhone: routeParams.matchmakerPhone}
+        : {}),
     });
   }, [isEditMode, routeParams?.resetToken]);
 
@@ -87,14 +87,12 @@ export const useWizardProfileSync = ({
     setWizardStep(1);
     setSubmitErrorKey(null);
     setFieldErrors({});
-    setFormValues(
-      applyCandidateRangeDefaults({
-        ...getInitialEditValues(),
-        ...(shouldRestoreToAvailable
-          ? clearRelationshipValues(getWizardValuesFromCard(routeParams?.card))
-          : getWizardValuesFromCard(routeParams?.card)),
-      }),
-    );
+    setFormValues({
+      ...getInitialEditValues(),
+      ...(shouldRestoreToAvailable
+        ? clearRelationshipValues(getWizardValuesFromCard(routeParams?.card))
+        : getWizardValuesFromCard(routeParams?.card)),
+    });
   }, [
     isEditMode,
     routeParams?.card,
@@ -120,16 +118,16 @@ export const useWizardProfileSync = ({
         }
 
         setLoadedEditProfileId(getProfileId(profile));
-        const loadedValues = applyCandidateRangeDefaults({
+        const loadedValues: WizardFormValues = {
           ...getInitialEditValues(),
           ...(shouldRestoreToAvailable
             ? clearRelationshipValues(getWizardValuesFromProfile(profile))
             : getWizardValuesFromProfile(profile)),
-        });
-        onEditBaseline({
-          values: loadedValues,
-          storedRanges: RANGE_FIELD_IDS.filter(id => !isEmptyValue(profile[id])),
-        });
+        };
+        loadedValues[LEGACY_EMPTY_KEY] = JSON.stringify(
+          getLegacyEmptyFields(getAllWizardFields(), loadedValues),
+        );
+        onEditBaseline({values: loadedValues});
         setFormValues(loadedValues);
       } catch (error) {
         console.warn('Failed to load profile for wizard edit', error);

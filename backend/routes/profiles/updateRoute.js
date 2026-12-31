@@ -21,6 +21,7 @@ const {
 const {hasCompletedMeeting} = require('../matches/helpers');
 const {pickProfileFields} = require('./fields');
 const {applyNameParts} = require('./nameParts');
+const {assertRequiredGroups} = require('./requiredGroups');
 const {
   assertOwnedImageReferences,
   deleteUnreferencedImages,
@@ -204,6 +205,7 @@ function updateRoute(router) {
         // Personal details are checked against the stored profile before any
         // field is applied, so a refused edit changes nothing.
         assertCanEditPersonalFields(req.user, profile, updates);
+        assertRequiredGroups(updates, profile);
 
         if (!mayAdminister) {
           assertNoArchiveChange(updates, profile);

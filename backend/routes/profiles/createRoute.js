@@ -12,6 +12,7 @@ const {
 } = require('./helpers');
 const {pickProfileFields} = require('./fields');
 const {applyNameParts} = require('./nameParts');
+const {assertRequiredGroups} = require('./requiredGroups');
 const {enrichProfilesWithMatcher} = require('./enrichment');
 const {
   assertOwnedImageReferences,
@@ -83,6 +84,7 @@ function createRoute(router) {
         const payload = {...body, ...ownership};
 
         validateProfilePayload(payload);
+        assertRequiredGroups(payload);
 
         // Photos may be attached only when they were uploaded by this account.
         // The stored value is the canonical reference, not a URL.

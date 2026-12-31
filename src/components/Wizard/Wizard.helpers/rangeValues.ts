@@ -48,86 +48,25 @@ export const parseHeightInCm = (value?: string | number) => {
   return digits.length === 3 ? Number(digits) : null;
 };
 
-export const hasRangeValue = (value?: string) => {
-  if (!value) {
-    return false;
-  }
-
-  try {
-    const parsed = JSON.parse(value);
-
-    return Array.isArray(parsed) && parsed.length === 2;
-  } catch {
-    return String(value).trim().length > 0;
-  }
-};
-
-export const parseRangeValue = (value?: string) => {
-  if (!value) {
-    return null;
-  }
-
-  try {
-    const parsed = JSON.parse(value);
-
-    if (
-      Array.isArray(parsed) &&
-      parsed.length === 2 &&
-      parsed.every(item => Number.isFinite(Number(item)))
-    ) {
-      return parsed.map(item => Number(item));
-    }
-  } catch {
-    return null;
-  }
-
-  return null;
-};
-
-export const buildHeightRangeDefault = (heightInCm: number) => [
-  heightInCm,
-  Math.min(heightInCm + 10, 200),
-];
-
-export const isSameRange = (value: string | undefined, range: number[]) => {
-  const parsedRange = parseRangeValue(value);
-
-  return Boolean(
-    parsedRange &&
-    parsedRange.length === range.length &&
-    parsedRange.every((item, index) => item === range[index]),
-  );
-};
-
-export const applyCandidateRangeDefaults = (
+// What an age or height preference shows before one is saved. It is a suggestion
+// only: nothing is stored until the person chooses a range.
+export const getSuggestedRange = (
+  fieldId: string,
   values: WizardFormValues,
-  previousValues?: WizardFormValues,
-): WizardFormValues => {
-  const nextValues = {...values};
-  const age = parsePositiveInteger(nextValues.age);
-  const heightInCm = parseHeightInCm(nextValues.hight);
-  const previousHeightInCm = parseHeightInCm(previousValues?.hight);
+): number[] | undefined => {
+  if (fieldId === 'matchRangeAges') {
+    const age = parsePositiveInteger(values.age);
 
-  if (age && !hasRangeValue(nextValues.matchRangeAges)) {
-    nextValues.matchRangeAges = JSON.stringify([age, Math.min(age + 10, 90)]);
+    return age ? [age, Math.min(age + 10, 90)] : undefined;
   }
 
-  if (heightInCm) {
-    const nextHeightRange = buildHeightRangeDefault(heightInCm);
-    const previousHeightRange = previousHeightInCm
-      ? buildHeightRangeDefault(previousHeightInCm)
-      : null;
-    const shouldUpdateHeightRange =
-      !hasRangeValue(nextValues.matchRangeHeights) ||
-      Boolean(
-        previousHeightRange &&
-        isSameRange(nextValues.matchRangeHeights, previousHeightRange),
-      );
+  if (fieldId === 'matchRangeHeights') {
+    const heightInCm = parseHeightInCm(values.hight);
 
-    if (shouldUpdateHeightRange) {
-      nextValues.matchRangeHeights = JSON.stringify(nextHeightRange);
-    }
+    return heightInCm
+      ? [heightInCm, Math.min(heightInCm + 10, 200)]
+      : undefined;
   }
 
-  return nextValues;
+  return undefined;
 };

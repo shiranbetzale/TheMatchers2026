@@ -2,7 +2,6 @@ import detailsFormArray from '../../../utils/DetailsFormFields';
 import matchFormArray from '../../../utils/MatchFormFields';
 import {FormField} from '../../../utils/FormFields.type';
 import {WizardFormValues} from '../Wizard.type';
-import {applyCandidateRangeDefaults} from './rangeValues';
 
 export const getInitialWizardValues = (fields: FormField[]) =>
   fields.reduce<WizardFormValues>((initialValues, field) => {
@@ -28,7 +27,7 @@ export const getAllWizardFields = () => [
 // such as gender 'male' are part of this state, so it is the baseline for
 // deciding whether the user has entered anything.
 export const getNewCandidateDefaultValues = (): WizardFormValues =>
-  applyCandidateRangeDefaults(getInitialWizardValues(getAllWizardFields()));
+  getInitialWizardValues(getAllWizardFields());
 
 // The starting state of an edit. A new card preselects a gender; a saved card
 // must show only what it stores.

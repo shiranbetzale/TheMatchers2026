@@ -4,7 +4,7 @@ import {WizardFormValues} from '../Wizard.type';
 import {getAllWizardFields} from './fieldDefaults';
 import {normalizeStatusForWizard} from './genderStatus';
 import {applyWizardOptionIds} from './optionIds';
-import {applyCandidateRangeDefaults, stringifyProfileImages} from './rangeValues';
+import {stringifyProfileImages} from './rangeValues';
 
 export const getWizardValuesFromCard = (
   card?: MatchCardType,
@@ -13,8 +13,7 @@ export const getWizardValuesFromCard = (
     return {};
   }
 
-  return applyCandidateRangeDefaults(
-    applyWizardOptionIds({
+  return applyWizardOptionIds({
       fullName: card.name || '',
       age: card.age ? String(card.age) : '',
       hight: card.height || '',
@@ -40,8 +39,7 @@ export const getWizardValuesFromCard = (
       ...(card.mainImageIndex !== undefined
         ? {mainImageIndex: String(card.mainImageIndex)}
         : {}),
-    }),
-  );
+    });
 };
 
 export const getWizardValuesFromProfile = (
@@ -72,8 +70,7 @@ export const getWizardValuesFromProfile = (
     values[fieldId] = String(rawValue);
   });
 
-  return applyCandidateRangeDefaults(
-    applyWizardOptionIds({
+  return applyWizardOptionIds({
       ...values,
       ...getLegacyNameValues({
         ...values,
@@ -116,6 +113,5 @@ export const getWizardValuesFromProfile = (
       profile.mainImageIndex !== null
         ? {mainImageIndex: String(profile.mainImageIndex)}
         : {}),
-    }),
-  );
+    });
 };

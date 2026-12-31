@@ -25,6 +25,8 @@ const generateField = (props: FormField) => {
     minRange,
     maxRange,
     step,
+    suggestedRange,
+    unsavedNotice,
     isMultiline,
     text,
     keyboardTypeOption,
@@ -156,11 +158,16 @@ const generateField = (props: FormField) => {
       return (
         <CustomRange
           isSmallSize={isSmallSize}
-          text={translatedText}
+          text={fieldText}
           step={step || 0}
           minRange={minRange || 0}
           maxRange={maxRange || 0}
-          value={parseRangeValue(value, minRange || 0, maxRange || 0)}
+          value={parseRangeValue(
+            value || (suggestedRange && JSON.stringify(suggestedRange)),
+            minRange || 0,
+            maxRange || 0,
+          )}
+          unsavedNotice={unsavedNotice}
           onChange={nextValue => onChangeText?.(JSON.stringify(nextValue))}
         />
       );

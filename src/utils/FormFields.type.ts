@@ -57,6 +57,9 @@ export type FormField = {
   minRange?: number;
   maxRange?: number;
   step?: number;
+  // A range with nothing saved yet: what to show, and the note saying so.
+  suggestedRange?: number[];
+  unsavedNotice?: string;
   validation?: any;
   condition?: Condition[];
   maxDate?: Date;

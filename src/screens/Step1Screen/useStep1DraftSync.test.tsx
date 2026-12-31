@@ -229,3 +229,40 @@ describe('useStep1DraftSync', () => {
     expect(onChangeMany).not.toHaveBeenCalled();
   });
 });
+
+describe('ranges in a restored draft', () => {
+  const draft = {
+    age: '22',
+    hight: '1.66',
+    matchRangeAges: '[22,32]',
+    matchRangeHeights: '[150,180]',
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (getSessionUser as jest.Mock).mockResolvedValue(null);
+  });
+
+  const restore = async (saved: Values) => {
+    (loadCandidateWizardDraft as jest.Mock).mockResolvedValue(saved);
+    const {onChangeMany} = await setup(defaultValues());
+    await waitFor(() => expect(onChangeMany).toHaveBeenCalled());
+
+    return onChangeMany.mock.calls[0][0];
+  };
+
+  it('drops a suggested range an earlier version wrote, and keeps others', async () => {
+    const restored = await restore(draft);
+
+    expect(restored).not.toHaveProperty('matchRangeAges');
+    expect(restored.matchRangeHeights).toBe('[150,180]');
+  });
+
+  it('keeps a range chosen in this version, even when it equals the suggestion', async () => {
+    const restored = await restore({...draft, draftRangesChosen: '1'});
+
+    expect(restored.matchRangeAges).toBe('[22,32]');
+    expect(restored).not.toHaveProperty('draftRangesChosen');
+  });
+});
+

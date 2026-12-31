@@ -22,17 +22,13 @@ export {
   stringifyProfileImages,
   parsePositiveInteger,
   parseHeightInCm,
-  hasRangeValue,
-  parseRangeValue,
-  buildHeightRangeDefault,
-  isSameRange,
-  applyCandidateRangeDefaults,
+  getSuggestedRange,
 } from './rangeValues';
 export {getWizardValuesFromCard, getWizardValuesFromProfile} from './profileMapping';
 export type {ProfilePayload} from './payload';
 export {buildProfilePayload} from './payload';
+export {buildEditPayload, isEmptyValue} from './editPayload';
 export {DEPENDENTS, resolveDependentValues} from './dependentValues';
-export {buildEditPayload, isEmptyValue, RANGE_FIELD_IDS} from './editPayload';
 export type {EditBaseline, UserEdits} from './editPayload';
 export {validateWizardValues} from './validation';
 export {getProfileId} from './profileId';
