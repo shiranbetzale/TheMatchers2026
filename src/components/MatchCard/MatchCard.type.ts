@@ -6,6 +6,7 @@ export type MatchCardType = {
   height: string;
   status: string;
   maritalStatus?: string;
+  pendingStatusUpdate?: boolean;
   images: string[];
   mainImageIndex?: number;
   numOfChildren: number;

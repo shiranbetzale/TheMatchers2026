@@ -123,7 +123,7 @@ export const scoreOpenPreference = (
   points: number,
   reasonKey: string,
 ) => {
-  if (!isFalseValue(isOpenToTrait) || targetHasTrait === undefined) {
+  if (!isFalseValue(isOpenToTrait)) {
     return;
   }
 
@@ -132,12 +132,18 @@ export const scoreOpenPreference = (
     return;
   }
 
-  addScore(result, points, reasonKey);
+  if (isFalseValue(targetHasTrait)) {
+    addScore(result, points, reasonKey);
+  }
 };
 
-export const isBaalTeshuva = (profile: any) =>
-  normalizeId(profile?.hashkafa, HASHKAFA_MAP) === '4' ||
-  Boolean(String(profile?.hozerBitshoveAge || '').trim());
+export const isBaalTeshuva = (profile: any) => {
+  if (String(profile?.hozerBitshoveAge || '').trim()) {
+    return true;
+  }
+  const hashkafa = normalizeId(profile?.hashkafa, HASHKAFA_MAP);
+  return hashkafa ? hashkafa === '4' : undefined;
+};
 
 export const scoreTextPreference = (
   result: ScoreResult,

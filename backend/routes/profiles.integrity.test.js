@@ -144,48 +144,177 @@ describe('partner changes never touch only one profile', () => {
     expect((await Profile.findById(theirs.id)).meetingStatus).toBeFalsy();
   });
 
-  test('restoring a candidate unlinks the partner on both sides in one step', async () => {
-    const matchmaker = await staff('matchmaker');
-    const mine = await storeProfile({assignedMatchmaker: matchmaker.user.id, fullName: 'א'});
-    const partner = await storeProfile({assignedMatchmaker: matchmaker.user.id, fullName: 'ב'});
-    await request(app)
-      .put(`/api/profiles/${mine.id}`)
-      .set(auth(matchmaker.token))
-      .send({relationshipStatus: 'engaged', partnerName: 'ב', partnerProfileId: partner.id, partnerOutsideApp: false});
+  test('only the linked pair can advance from engaged to married', async () => {
+    const {token, user} = await staff('matchmaker');
+    const create = fullName => storeProfile({assignedMatchmaker: user.id, fullName});
+    const mine = await create('א');
+    const partner = await create('ב');
+    const third = await create('ג');
+    const save = (profile, relationshipStatus) =>
+      request(app)
+        .put(`/api/profiles/${profile.id}`)
+        .set(auth(token))
+        .send({relationshipStatus, partnerName: 'ב', partnerProfileId: partner.id, partnerOutsideApp: false});
 
-    const restored = await request(app)
-      .put(`/api/profiles/${mine.id}`)
-      .set(auth(matchmaker.token))
-      .send({status: 'active', relationshipStatus: '', archivedReason: ''});
-
-    expect(restored.status).toBe(200);
+    expect((await save(mine, 'engaged')).status).toBe(200);
+    const refused = await save(third, 'married');
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toBe('partner_already_linked');
+    expect((await save(mine, 'married')).status).toBe(200);
     expect(await Profile.findById(partner.id)).toMatchObject({
-      status: 'active',
-      partnerProfileId: '',
-      partnerName: '',
+      partnerProfileId: mine.id,
+      relationshipStatus: 'married',
     });
   });
 
-  test('restoring is refused when the partner belongs to another matchmaker', async () => {
-    const m1 = await staff('matchmaker');
-    const m2 = await staff('matchmaker');
-    const admin = await staff('admin');
-    const mine = await storeProfile({assignedMatchmaker: m1.user.id, fullName: 'א'});
-    const partner = await storeProfile({assignedMatchmaker: m2.user.id, fullName: 'ב'});
-    await request(app)
-      .put(`/api/profiles/${mine.id}`)
-      .set(auth(admin.token))
-      .send({relationshipStatus: 'married', partnerName: 'ב', partnerProfileId: partner.id, partnerOutsideApp: false});
+  const linkedPair = async () => {
+    const {token, user} = await staff('matchmaker');
+    const mine = await storeProfile({assignedMatchmaker: user.id, fullName: 'א'});
+    const partner = await storeProfile({assignedMatchmaker: user.id, fullName: 'ב'});
+    const save = (id, body) =>
+      request(app).put(`/api/profiles/${id}`).set(auth(token)).send(body);
+    await save(mine.id, {
+      relationshipStatus: 'engaged',
+      partnerName: 'ב',
+      partnerProfileId: partner.id,
+      partnerOutsideApp: false,
+    });
+    return {user, mine, partner, save};
+  };
 
-    const restored = await request(app)
-      .put(`/api/profiles/${mine.id}`)
-      .set(auth(m1.token))
-      .send({status: 'active', relationshipStatus: '', archivedReason: ''});
+  test.each([
+    ['engaged', {}],
+    ['married', {}],
+    ['engaged', {partnerProfileId: ''}],
+    ['married', {partnerProfileId: ''}],
+  ])(
+    'replacing a linked partner with an external one releases the old link (%s, %j)',
+    async (relationshipStatus, partnerFields) => {
+      const {mine, partner, save} = await linkedPair();
 
-    expect(restored.status).toBe(403);
-    expect(restored.body.error).toBe('partner_forbidden');
-    expect((await Profile.findById(mine.id)).status).toBe('archived');
+      const response = await save(mine.id, {
+        ...partnerFields,
+        relationshipStatus,
+        partnerName: 'מחוץ לאפליקציה',
+        partnerOutsideApp: true,
+      });
+
+      expect(response.status).toBe(200);
+      expect(await Profile.findById(mine.id)).toMatchObject({
+        partnerName: 'מחוץ לאפליקציה',
+        partnerOutsideApp: true,
+        partnerProfileId: '',
+        relationshipStatus,
+        status: 'archived',
+      });
+      expect(await Profile.findById(partner.id)).toMatchObject({
+        partnerName: '',
+        partnerProfileId: '',
+        relationshipStatus: '',
+        status: 'active',
+      });
+    },
+  );
+
+  test('a partner engaged to someone outside the app cannot be linked', async () => {
+    const {user, save} = await linkedPair();
+    const mine = await storeProfile({assignedMatchmaker: user.id, fullName: 'ג'});
+    const taken = await storeProfile({
+      assignedMatchmaker: user.id,
+      fullName: 'ד',
+      status: 'archived',
+      relationshipStatus: 'engaged',
+      partnerName: 'חיצוני',
+      partnerOutsideApp: true,
+    });
+
+    const response = await save(mine.id, {
+      relationshipStatus: 'engaged',
+      partnerName: 'ד',
+      partnerProfileId: taken.id,
+    });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error).toBe('partner_already_linked');
+  });
+
+  test('engaged and married require a partner name', async () => {
+    const {token, user} = await staff('matchmaker');
+    const mine = await storeProfile({assignedMatchmaker: user.id, fullName: 'ה'});
+    const legacy = await storeProfile({
+      assignedMatchmaker: user.id,
+      fullName: 'ו',
+      status: 'archived',
+      relationshipStatus: 'engaged',
+    });
+    const save = (id, body) =>
+      request(app).put(`/api/profiles/${id}`).set(auth(token)).send(body);
+
+    for (const relationshipStatus of ['engaged', 'married']) {
+      const refused = await save(mine.id, {relationshipStatus, partnerName: ' '});
+      expect(refused.status).toBe(400);
+    }
+    expect((await Profile.findById(mine.id)).status).toBe('active');
+    const created = await request(app)
+      .post('/api/profiles')
+      .set(auth(token))
+      .send({fullName: 'ז ח', phone: '0508888888', relationshipStatus: 'married'});
+    expect(created.status).toBe(400);
+    // An older card without a name stays editable.
+    expect((await save(legacy.id, {city: 'חיפה'})).status).toBe(200);
+  });
+
+  test.each(['engaged', 'married'])(
+    'restoring one %s card leaves the other archived for its own matchmaker',
+    async relationshipStatus => {
+      const first = await staff('matchmaker');
+      const second = await staff('matchmaker');
+      const admin = await staff('admin');
+      const mine = await storeProfile({assignedMatchmaker: first.user.id, fullName: 'א'});
+      const partner = await storeProfile({
+        assignedMatchmaker: second.user.id, fullName: 'ב', maritalStatus: 'singleStatus',
+      });
+      const save = (actor, card, body) => request(app)
+        .put(`/api/profiles/${card.id}`).set(auth(actor.token)).send(body);
+      const restore = {status: 'active', relationshipStatus: '', archivedReason: ''};
+      const list = async status => (await request(app).get('/api/profiles')
+        .set(auth(admin.token)).query({status})).body.profiles.map(profile => profile._id);
+
+      expect((await save(admin, mine, {
+        relationshipStatus, partnerName: 'ב', partnerProfileId: partner.id,
+      })).status).toBe(200);
+      expect(await list('archived')).toEqual(expect.arrayContaining([mine.id, partner.id]));
+      expect((await save(first, mine, restore)).status).toBe(400);
+      expect((await Profile.findById(partner.id)).partnerProfileId).toBe(mine.id);
+      expect((await save(first, mine, {...restore, maritalStatus: 'divorcedStatus'})).status).toBe(200);
+      expect(await list('active')).toEqual([mine.id]);
+      expect(await list('archived')).toEqual([partner.id]);
+      expect(await Profile.findById(mine.id)).toMatchObject({
+        status: 'active', maritalStatus: 'divorcedStatus', partnerProfileId: '',
+      });
+      expect(await Profile.findById(partner.id)).toMatchObject({
+        status: 'archived', archivedReason: 'pending_status', partnerProfileId: '',
+        partnerName: '', relationshipStatus: '', maritalStatus: 'singleStatus',
+        assignedMatchmaker: second.user.id,
+      });
+      expect((await save(first, partner, {...restore, maritalStatus: 'singleStatus'})).status).toBe(403);
+      expect((await save(second, partner, {city: 'חיפה'})).status).toBe(200);
+      expect((await save(second, partner, restore)).status).toBe(400);
+      expect(await list('active')).toEqual([mine.id]);
+      expect((await save(second, partner, {...restore, maritalStatus: 'widowedStatus'})).status).toBe(200);
+      expect(await list('archived')).toEqual([]);
+      expect((await Profile.findById(partner.id)).maritalStatus).toBe('widowedStatus');
+      expect((await Profile.findById(mine.id)).maritalStatus).toBe('divorcedStatus');
+    },
+  );
+
+  test('the same matchmaker must restore each card separately', async () => {
+    const {mine, partner, save} = await linkedPair();
+    const restore = {status: 'active', relationshipStatus: '', maritalStatus: 'singleStatus'};
+    expect((await save(mine.id, restore)).status).toBe(200);
     expect((await Profile.findById(partner.id)).status).toBe('archived');
+    expect((await save(partner.id, restore)).status).toBe(200);
+    expect((await Profile.findById(partner.id)).status).toBe('active');
   });
 
   test('unarchiving unlinks the partner on both sides', async () => {
@@ -199,7 +328,10 @@ describe('partner changes never touch only one profile', () => {
 
     const response = await request(app)
       .patch(`/api/profiles/${mine.id}/unarchive`)
-      .set(auth(matchmaker.token));
+      .set(auth(matchmaker.token))
+      .send({maritalStatus: 'singleStatus'});
+
+    expect((await Profile.findById(partner.id)).status).toBe('archived');
 
     expect(response.status).toBe(200);
     expect((await Profile.findById(partner.id)).partnerProfileId).toBe('');
@@ -235,6 +367,26 @@ describe('partner changes never touch only one profile', () => {
 });
 
 describe('candidate sessions', () => {
+  test('candidate responses hide the matchmaker phone while staff keep the link', async () => {
+    const session = await holder();
+    const created = await request(app)
+      .post('/api/profiles')
+      .set(auth(session.token))
+      .send(candidate('מועמד'));
+    const path = `/api/profiles/${created.body.profile._id}`;
+    const detail = await request(app).get(path).set(auth(session.token));
+    const list = await request(app).get('/api/profiles').set(auth(session.token));
+    const edit = await request(app).put(path).set(auth(session.token)).send({city: 'חיפה'});
+
+    for (const profile of [created.body.profile, detail.body.profile, list.body.profiles[0], edit.body.profile]) {
+      expect(profile.phone).toBe('0503999999');
+      expect(profile).not.toHaveProperty('matcherPhone');
+      expect(profile).not.toHaveProperty('matchmakerPhone');
+    }
+    const staffView = await request(app).get(path).set(auth(session.matchmaker.token));
+    expect(staffView.body.profile.matcherPhone).toBe(session.matchmaker.user.phone);
+  });
+
   test('a candidate cannot change the matcher details of an existing candidate', async () => {
     const session = await holder();
     const created = await request(app)

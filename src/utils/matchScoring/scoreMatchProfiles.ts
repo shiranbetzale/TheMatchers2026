@@ -3,7 +3,7 @@ import {mapProfileToCard} from '../generalFunction';
 import {ScoreResult, addScore} from './scoreHelpers';
 import {scoreOneWay} from './scoreOneWay';
 import {
-  normalizeCity,
+  sameCity,
   normalizeGender,
   normalizePhone,
   getProfileId,
@@ -11,7 +11,7 @@ import {
 } from './normalize';
 import {isBasicMatchCompatible} from './basicCompatibility';
 
-const MIN_VISIBLE_MATCH_SCORE = 70;
+export const MIN_VISIBLE_MATCH_SCORE = 70;
 
 export const scoreMatchProfiles = (
   currentProfile: any,
@@ -27,7 +27,7 @@ export const scoreMatchProfiles = (
   );
   result.reasons.push(...currentToTarget.reasons, ...targetToCurrent.reasons);
 
-  if (normalizeCity(currentProfile.city) === normalizeCity(targetProfile.city)) {
+  if (sameCity(currentProfile.city, targetProfile.city)) {
     addScore(result, 5, 'matchReasonCity');
   }
 
@@ -45,16 +45,17 @@ export const buildAiSortedMatches = (
   options: {minScore?: number} = {},
 ) => {
   const minScore = options.minScore ?? MIN_VISIBLE_MATCH_SCORE;
-  const currentProfile =
-    profiles.find(profile => getProfileId(profile) === currentCard.profileId) ||
-    profiles.find(
-      profile =>
-        getProfilePhone(profile) === normalizePhone(currentCard.phone),
-    ) ||
-    currentCard;
-  const currentProfileId = getProfileId(currentProfile);
   const currentCardId = getProfileId(currentCard);
-  const currentPhone = getProfilePhone(currentProfile) || normalizePhone(currentCard.phone);
+  const phone = normalizePhone(currentCard.phone);
+  // Only legacy cards without an ID can fall back to a unique phone match.
+  const candidates = profiles.filter(profile =>
+    currentCardId
+      ? getProfileId(profile) === currentCardId
+      : phone && getProfilePhone(profile) === phone,
+  );
+  const currentProfile = candidates.length === 1 ? candidates[0] : currentCard;
+  const currentProfileId = getProfileId(currentProfile);
+  const currentPhone = getProfilePhone(currentProfile) || phone;
   const currentGender =
     normalizeGender(currentProfile.gender) || normalizeGender(currentCard.gender);
 

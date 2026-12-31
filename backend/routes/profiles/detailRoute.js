@@ -13,7 +13,7 @@ function detailRoute(router) {
 
         assertProfileAccess(req.user, profile);
 
-        const [enrichedProfile] = await enrichProfilesWithMatcher(profile);
+        const [enrichedProfile] = await enrichProfilesWithMatcher(profile, req.user.role);
 
         res.json({profile: enrichedProfile});
       } catch (error) {

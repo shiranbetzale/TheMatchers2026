@@ -32,13 +32,15 @@ const CustomRadioButton = (props: CustomRadioButtonType) => {
       ),
     [radiosArray, value],
   );
-  const [selectedOption, setSelectedOption] = useState<Option>(
-    selectedValueOption ?? radiosArray[0],
+  const [selectedOption, setSelectedOption] = useState<Option | undefined>(
+    selectedValueOption ?? (value === undefined ? radiosArray[0] : undefined),
   );
 
   useEffect(() => {
-    setSelectedOption(selectedValueOption ?? radiosArray[0]);
-  }, [radiosArray, selectedValueOption]);
+    setSelectedOption(
+      selectedValueOption ?? (value === undefined ? radiosArray[0] : undefined),
+    );
+  }, [radiosArray, selectedValueOption, value]);
 
   const handleOptionSelect = (option: Option) => {
     if (!isEditable) {

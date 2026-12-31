@@ -1,4 +1,5 @@
 import {findFieldOptionByValue} from '../../../utils/formCompletion';
+import {educationSelections} from '../../../utils/education';
 import {parseArrayValue} from '../../../utils/GenerateField/parseValue';
 import {WizardFormValues} from '../Wizard.type';
 import {getAllWizardFields} from './fieldDefaults';
@@ -15,13 +16,20 @@ export const applyWizardOptionIds = (
     // which is what the checkboxes compare against. Unknown values are kept.
     if (field.fieldType === 'checkbox' && nextValues[field.id]) {
       const selected = parseArrayValue(nextValues[field.id]);
-      const ids = selected.map(item => {
+      const items =
+        field.id === 'education' || field.id === 'matchEducation'
+          ? educationSelections(field.id, selected)
+          : selected;
+      const ids = items.map(item => {
         const option = findFieldOptionByValue(field, item);
 
         return option ? String(option.id) : item;
       });
 
-      if (ids.some((id, index) => id !== selected[index])) {
+      if (
+        ids.length !== selected.length ||
+        ids.some((id, index) => id !== selected[index])
+      ) {
         nextValues[field.id] = JSON.stringify(ids);
       }
       return;

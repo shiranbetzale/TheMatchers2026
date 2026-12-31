@@ -4,7 +4,10 @@ import {MatchCardType} from '../../components/MatchCard/MatchCard.type';
 import api from '../../services/api';
 import {isArchivedCard} from '../../utils/archiveCards';
 import {Option} from '../../utils/FormFields.type';
-import {buildAiSortedMatches} from '../../utils/matchScoring';
+import {
+  buildAiSortedMatches,
+  MIN_VISIBLE_MATCH_SCORE,
+} from '../../utils/matchScoring';
 import {SelectOptionWithValue} from './MatchCardsScreen.type';
 import {
   buildMatchmakerEmailMap,
@@ -14,6 +17,15 @@ import {
   normalizeGender,
   normalizePhone,
 } from './MatchCardsScreen.helpers';
+
+// Age and city tell two candidates with the same name apart.
+const partnerLabel = (profile: any, all: any[]) => {
+  const name = String(profile.fullName || '—');
+  const details = [profile.age, profile.city].filter(Boolean).join(', ');
+  const hasNamesake = all.filter(item => item.fullName === profile.fullName);
+
+  return hasNamesake.length > 1 && details ? `${name} (${details})` : name;
+};
 
 type UseMatchesDataArgs = {
   currentCard: MatchCardType;
@@ -25,7 +37,9 @@ export const useMatchesData = ({
   setCurrentCard,
 }: UseMatchesDataArgs) => {
   const [matchArray, setMatchArray] = useState<MatchCardType[]>([]);
-  const [hasLoadedMatches, setHasLoadedMatches] = useState(false);
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>(
+    'loading',
+  );
   const [allProfiles, setAllProfiles] = useState<any[]>([]);
   const [matchmakerOptions, setMatchmakerOptions] = useState<
     SelectOptionWithValue[]
@@ -73,8 +87,11 @@ export const useMatchesData = ({
         const relationshipStatus = String(profile.relationshipStatus || '');
         const assignedMatchmaker = String(profile.assignedMatchmaker || '');
 
+        const linkedId = String(profile.partnerProfileId || '');
+
         return (
           profileId !== currentCard.profileId &&
+          (!linkedId || linkedId === currentCard.profileId) &&
           relationshipStatus !== 'engaged' &&
           relationshipStatus !== 'married' &&
           (!selectedMatchmakerId || assignedMatchmaker === selectedMatchmakerId)
@@ -85,7 +102,7 @@ export const useMatchesData = ({
         filteredPartners.map((profile: any, index: number) => ({
           id: index + 1,
           name: 'partner',
-          label: String(profile.fullName || '—'),
+          label: partnerLabel(profile, filteredPartners),
           value: String(profile._id || profile.id || ''),
         })),
       );
@@ -116,8 +133,9 @@ export const useMatchesData = ({
     [currentCard.profileId],
   );
 
-  const fetchMatches = React.useCallback(async () => {
-    setHasLoadedMatches(false);
+  const fetchMatches = React.useCallback(async (isCurrent: () => boolean) => {
+    setLoadState('loading');
+    setMatchArray([]);
 
     try {
       const [profilesResponse, matchmakersResponse, trackingResponse] =
@@ -126,9 +144,13 @@ export const useMatchesData = ({
           api.get('/api/users/matchmakers'),
           api.get('/api/matches'),
         ]);
-      const profiles = Array.isArray(profilesResponse.data?.profiles)
-        ? profilesResponse.data.profiles
-        : [];
+      if (!isCurrent()) {
+        return;
+      }
+      const profiles = profilesResponse.data?.profiles;
+      if (!Array.isArray(profiles)) {
+        throw new Error('Invalid profile list');
+      }
       const matchmakers = Array.isArray(matchmakersResponse.data?.users)
         ? matchmakersResponse.data.users
         : [];
@@ -180,7 +202,7 @@ export const useMatchesData = ({
           return cardGender !== currentGender;
         });
       const visibleMatches = eligibleMatches.filter(
-        card => (card.aiMatchScore || 0) >= 70,
+        card => (card.aiMatchScore || 0) >= MIN_VISIBLE_MATCH_SCORE,
       );
       const mapped = visibleMatches.length
         ? visibleMatches
@@ -208,11 +230,12 @@ export const useMatchesData = ({
             '',
         })),
       );
+      setLoadState('ready');
     } catch (error) {
-      console.warn('Failed to fetch matches', error);
-      setMatchArray([]);
-    } finally {
-      setHasLoadedMatches(true);
+      if (isCurrent()) {
+        console.warn('Failed to fetch matches', error);
+        setLoadState('error');
+      }
     }
   }, [
     buildPartnerOptions,
@@ -224,7 +247,11 @@ export const useMatchesData = ({
 
   useFocusEffect(
     React.useCallback(() => {
-      fetchMatches();
+      let active = true;
+      fetchMatches(() => active);
+      return () => {
+        active = false;
+      };
     }, [fetchMatches]),
   );
 
@@ -272,7 +299,7 @@ export const useMatchesData = ({
 
   return {
     matchArray,
-    hasLoadedMatches,
+    loadState,
     allProfiles,
     matchmakerOptions,
     partnerOptions,

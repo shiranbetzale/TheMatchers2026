@@ -3,6 +3,7 @@ import {MatchCardType} from '../../components/MatchCard/MatchCard.type';
 import {useLanguage} from '../../utils/LanguageProvider';
 import {useMessage} from '../../utils/MessageProvider';
 import api from '../../services/api';
+import {getMeetingErrorKey} from '../MatchCardsScreen/meetingErrorKey';
 import {normalizeMeetingTime} from '../../utils/generalFunction';
 import {formatMeetingDayTitle, isMeetingDateTimeInPast} from './MeetingCalendarScreen.helpers';
 
@@ -90,7 +91,7 @@ export const useEditMeetingForm = ({fetchMeetings}: UseEditMeetingFormArgs) => {
       await fetchMeetings();
     } catch (error) {
       console.warn('Failed to update meeting from calendar', error);
-      showMessage({type: 'error', message: t('errorServer')});
+      showMessage({type: 'error', message: t(getMeetingErrorKey(error))});
     }
   };
 

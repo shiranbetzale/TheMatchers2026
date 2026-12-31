@@ -322,6 +322,19 @@ function assertCanLinkPartner(user, profile, partner, {forMeeting = false} = {})
     );
   }
 
+  // Engaged or married to someone outside the app: there is no id to compare.
+  if (
+    partner.partnerOutsideApp &&
+    ['engaged', 'married'].includes(String(partner.relationshipStatus || '')) &&
+    String(partner.partnerProfileId || '') !== String(profile.id || '')
+  ) {
+    throw createAccessError(
+      'The partner profile is already linked to another partner',
+      'partner_already_linked',
+      409,
+    );
+  }
+
   if (
     !canManageMatchPair(user, profile, partner) &&
     !(forMeeting && canManageMeetingPair(user, profile, partner))
@@ -349,6 +362,22 @@ function assertCanLinkPartner(user, profile, partner, {forMeeting = false} = {})
   }
 
   return partner;
+}
+
+// Engagement and marriage name the partner: typed, or a linked profile.
+function assertPartnerNamed(profile) {
+  if (
+    !['engaged', 'married'].includes(String(profile.relationshipStatus || '')) ||
+    String(profile.partnerName || '').trim() ||
+    profile.partnerProfileId
+  ) {
+    return;
+  }
+
+  const error = new Error('Missing required field: partnerName');
+  error.status = 400;
+  error.field = 'partnerName';
+  throw error;
 }
 
 function createAccessError(message, code, status) {
@@ -462,6 +491,7 @@ module.exports = {
   canAccessProfile,
   assertProfileAccess,
   assertCanLinkPartner,
+  assertPartnerNamed,
   canManageMatchPair,
   canManageMeetingPair,
   isSettled,

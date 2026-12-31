@@ -5,6 +5,15 @@ import {isLegacyNameUntouched} from '../personName';
 
 export const personalDetailsFields: FormField[] = [
   {
+    id: 'savedFullName',
+    text: 'savedFullNameLabel',
+    fieldType: 'input',
+    isEditable: false,
+    isOptional: () => true,
+    condition: [{fieldId: 'hasSavedFullName', value: 'true'}],
+    collapseTitle: 'personalDetails',
+  },
+  {
     id: 'firstName',
     text: 'firstNameLabel',
     keyboardTypeOption: 'default',

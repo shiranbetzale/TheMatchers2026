@@ -1,3 +1,4 @@
+const {meetingFieldsFor} = require('../../services/meetingPairs');
 const {
   getProfileName,
   canManageMatchPair,
@@ -7,9 +8,8 @@ const {
 
 // Partner synchronization changes two profiles. Every change is staged in the
 // request's ProfileWriteSet and committed as one batch. `context` is
-// {user, writes}. Each partner is changed only when the acting user may manage
-// the pair. A change that needs a partner, but cannot find an authorized one,
-// is refused with an explicit error. It is never applied to one profile alone.
+// {user, writes}. Only restoring one's own card can release a reciprocal
+// archived relationship without permission to edit the other card.
 
 function partnerSyncError(message, code, status) {
   const error = new Error(message);
@@ -124,10 +124,31 @@ async function syncPartnerRelationship(profile, relationshipStatus, context) {
   return partner;
 }
 
-// Clears the link from both sides, for a profile that is restored or unarchived.
-// The partner that was archived by this relationship is made active again.
-// A partner the acting user may not manage is refused, so no one-sided change
-// is left behind.
+const PENDING_STATUS = 'pending_status';
+const maritalStatuses = new Set([
+  'singleStatus', 'widowedStatus', 'divorcedStatus',
+  'widowedWithChildrenStatus', 'divorcedWithChildrenStatus',
+]);
+
+// Read the relationship from storage before applying any client fields.
+function prepareRestore(profile, context, maritalStatus) {
+  if (!canAdministerCard(context.user, profile)) {
+    throw partnerSyncError('Cannot restore this card', 'card_admin_forbidden', 403);
+  }
+  if (profile.status !== 'archived') {
+    throw partnerSyncError('Card no longer archived', 'profile_changed', 409);
+  }
+  if (!maritalStatuses.has(maritalStatus)) {
+    throw partnerSyncError('Choose a current marital status', 'restore_status_required', 400);
+  }
+  if (profile.partnerProfileId && !profile.partnerOutsideApp &&
+      ['engaged', 'married'].includes(profile.relationshipStatus || profile.archivedReason)) {
+    context.restoringPartnerId = String(profile.partnerProfileId);
+  }
+}
+
+// Restoring one archived card releases its reciprocal link. The second card
+// stays out of matching until its own matchmaker confirms its current status.
 async function unlinkPartner(
   profile,
   context,
@@ -148,7 +169,14 @@ async function unlinkPartner(
 
   const mayAssign = mayAssignCollaborator(profile, partner, context);
 
-  if (!canChangeMeeting(profile, partner, context, {linkedOnly: true})) {
+  const keepArchived =
+    context.restoringPartnerId === String(partner.id) &&
+    String(partner.id) !== String(profile.id) &&
+    partner.status === 'archived' &&
+    !partner.partnerOutsideApp &&
+    ['engaged', 'married'].includes(partner.relationshipStatus || partner.archivedReason);
+
+  if (!keepArchived && !canChangeMeeting(profile, partner, context, {linkedOnly: true})) {
     throw partnerSyncError(
       'Partner profile is not accessible to this account',
       'partner_forbidden',
@@ -156,7 +184,11 @@ async function unlinkPartner(
     );
   }
 
-  if (
+  if (keepArchived) {
+    partner.archivedReason = PENDING_STATUS;
+    partner.relationshipStatus = '';
+    Object.assign(partner, meetingFieldsFor({status: 'available'}));
+  } else if (
     partner.status === 'archived' &&
     (partner.archivedReason === 'engaged' || partner.archivedReason === 'married')
   ) {
@@ -262,6 +294,8 @@ async function syncPartnerMeeting(profile, previousPartner, context) {
 }
 
 module.exports = {
+  PENDING_STATUS,
+  prepareRestore,
   resolvePartnerProfile,
   syncPartnerRelationship,
   syncPartnerMeeting,

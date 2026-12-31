@@ -1,11 +1,19 @@
 import detailsFormArray from '../../utils/DetailsFormFields';
 import matchFormArray from '../../utils/MatchFormFields';
 import {FormField} from '../../utils/FormFields.type';
-import {buildProfilePayload, getWizardValuesFromProfile} from './Wizard.helpers';
+import {
+  buildProfilePayload,
+  getWizardValuesFromProfile,
+} from './Wizard.helpers';
 
-const {PROFILE_WRITABLE_FIELDS} = require('../../../backend/routes/profiles/fields');
+const {
+  PROFILE_WRITABLE_FIELDS,
+} = require('../../../backend/routes/profiles/fields');
 
-const fields = [...detailsFormArray, ...matchFormArray];
+// The saved name line only shows what is stored.
+const fields = [...detailsFormArray, ...matchFormArray].filter(
+  field => field.id !== 'savedFullName',
+);
 
 // A card as the server returns it, with a value in every field of the form.
 const storedValue = (field: FormField): unknown => {

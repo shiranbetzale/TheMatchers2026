@@ -40,17 +40,25 @@ export const useRelationshipDraft = ({
 
     return profilesCache.filter(profile => {
       const profileId = getProfileId(profile);
+      const linkedId = String(profile.partnerProfileId || '');
+      const linkedToCurrent =
+        Boolean(linkedId) && linkedId === currentProfileId;
       const profileGender = getGenderKey(profile.gender);
       const relationshipStatus = String(profile.relationshipStatus || '');
-      const assignedMatchmaker = String(profile.assignedMatchmaker || '').trim();
+      const assignedMatchmaker = String(
+        profile.assignedMatchmaker || '',
+      ).trim();
 
       return (
         profileId !== currentProfileId &&
         Boolean(requiredPartnerGender) &&
         profileGender === requiredPartnerGender &&
-        (!selectedMatchmakerId || assignedMatchmaker === selectedMatchmakerId) &&
-        relationshipStatus !== 'engaged' &&
-        relationshipStatus !== 'married'
+        (!selectedMatchmakerId ||
+          assignedMatchmaker === selectedMatchmakerId) &&
+        (linkedToCurrent ||
+          (!linkedId &&
+            relationshipStatus !== 'engaged' &&
+            relationshipStatus !== 'married'))
       );
     });
   }, [
@@ -60,54 +68,57 @@ export const useRelationshipDraft = ({
     relationshipDraft.collaborationMatchmaker,
   ]);
 
+  // Suggestions are chosen by profile id: two candidates can share a name. Age
+  // and city tell such namesakes apart.
   const partnerSuggestions = useMemo(() => {
-    return eligiblePartnerProfiles
-      .map(profile => String(profile.fullName || profile.name || '').trim())
-      .filter(Boolean);
+    const named = eligiblePartnerProfiles
+      .map(profile => ({
+        id: getProfileId(profile),
+        name: String(profile.fullName || profile.name || '').trim(),
+        details: [profile.age, profile.city].filter(Boolean).join(', '),
+      }))
+      .filter(suggestion => suggestion.id && suggestion.name);
+
+    return named.map(suggestion => {
+      const hasNamesake = named.some(
+        other =>
+          other.id !== suggestion.id &&
+          normalizeName(other.name) === normalizeName(suggestion.name),
+      );
+
+      return {
+        ...suggestion,
+        label:
+          hasNamesake && suggestion.details
+            ? `${suggestion.name} (${suggestion.details})`
+            : suggestion.name,
+      };
+    });
   }, [eligiblePartnerProfiles]);
 
   const filteredPartnerSuggestions = useMemo(() => {
     const searchValue = normalizeName(relationshipDraft.partnerName);
 
-    return partnerSuggestions.filter(partnerName => {
-      if (!searchValue) {
-        return true;
-      }
-
-      return normalizeName(partnerName).includes(searchValue);
-    });
+    return partnerSuggestions.filter(
+      suggestion =>
+        !searchValue || normalizeName(suggestion.name).includes(searchValue),
+    );
   }, [relationshipDraft.partnerName, partnerSuggestions]);
 
-  const partnerProfileByName = useMemo(() => {
-    return eligiblePartnerProfiles.reduce<Record<string, string>>(
-      (profilesByName, profile) => {
-        const name = normalizeName(profile.fullName || profile.name);
-        const profileId = getProfileId(profile);
+  // A typed name never links a profile; only choosing a suggestion does. Typing
+  // the saved partner's name back keeps the saved link.
+  const typePartnerName = (partnerName: string) => {
+    const savedId = formValues.partnerProfileId || '';
+    const isSavedPartner =
+      Boolean(savedId) &&
+      normalizeName(partnerName) === normalizeName(formValues.partnerName);
 
-        if (name && profileId) {
-          profilesByName[name] = profileId;
-        }
-
-        return profilesByName;
-      },
-      {},
-    );
-  }, [eligiblePartnerProfiles]);
-
-  const checkPartnerOutsideApp = (
-    relationshipStatus: string,
-    partnerName: string,
-  ) => {
-    if (!relationshipStatus || !partnerName) {
-      return false;
-    }
-
-    const partnerExists = profilesCache.some(
-      (item: any) =>
-        normalizeName(item.fullName || item.name) === normalizeName(partnerName),
-    );
-
-    return !partnerExists;
+    setRelationshipDraft(currentDraft => ({
+      ...currentDraft,
+      partnerName,
+      partnerProfileId: isSavedPartner ? savedId : '',
+      partnerOutsideApp: String(!isSavedPartner && Boolean(partnerName.trim())),
+    }));
   };
 
   const openRelationshipModal = () => {
@@ -123,20 +134,25 @@ export const useRelationshipDraft = ({
   };
 
   const saveRelationshipDraft = () => {
-    const partnerName = normalizeName(relationshipDraft.partnerName);
-    const matchedProfile = profilesCache.find(
-      profile => normalizeName(profile.fullName || profile.name) === partnerName,
-    );
+    const partnerId = relationshipDraft.partnerProfileId;
+    const matchedProfile = partnerId
+      ? profilesCache.find(profile => getProfileId(profile) === partnerId)
+      : undefined;
     const isEligibleProfile = matchedProfile
       ? eligiblePartnerProfiles.some(
-          profile => getProfileId(profile) === getProfileId(matchedProfile),
+          profile => getProfileId(profile) === partnerId,
         )
       : true;
 
-    if (partnerName && !isEligibleProfile) {
+    if (!isEligibleProfile) {
       showMessage({
         type: 'error',
-        message: t('invalidRelationshipPartner'),
+        message: t(
+          matchedProfile?.partnerProfileId &&
+            String(matchedProfile.partnerProfileId) !== editProfileId
+            ? 'partnerAlreadyLinked'
+            : 'invalidRelationshipPartner',
+        ),
       });
       return;
     }
@@ -173,13 +189,18 @@ export const useRelationshipDraft = ({
     }));
   };
 
-  const selectPartner = (partnerName: string) => {
-    const partnerProfileId =
-      partnerProfileByName[normalizeName(partnerName)] || '';
+  const selectPartner = (partnerProfileId: string) => {
+    const suggestion = partnerSuggestions.find(
+      item => item.id === partnerProfileId,
+    );
+
+    if (!suggestion) {
+      return;
+    }
 
     setRelationshipDraft(currentDraft => ({
       ...currentDraft,
-      partnerName,
+      partnerName: suggestion.name,
       partnerProfileId,
       partnerOutsideApp: 'false',
     }));
@@ -194,8 +215,7 @@ export const useRelationshipDraft = ({
     isRelationshipModalOpen,
     eligiblePartnerProfiles,
     filteredPartnerSuggestions,
-    partnerProfileByName,
-    checkPartnerOutsideApp,
+    typePartnerName,
     openRelationshipModal,
     closeRelationshipModal,
     saveRelationshipDraft,

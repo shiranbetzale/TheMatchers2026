@@ -25,10 +25,10 @@ export const useRangeState = ({
   );
 
   useEffect(() => {
-    if (value?.length === 2) {
-      setRangeValues(value);
-      setInputValues(value.map(item => String(item)));
-    }
+    const next = value?.length === 2 ? value : [minRange, maxRange];
+
+    setRangeValues(next);
+    setInputValues(next.map(item => String(item)));
   }, [value?.[0], value?.[1]]);
 
   const handleRangeChange = (values: number[]) => {

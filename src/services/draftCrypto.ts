@@ -1,7 +1,7 @@
 import 'react-native-get-random-values';
 import * as Keychain from 'react-native-keychain';
 import {xchacha20poly1305} from '@noble/ciphers/chacha.js';
-import {bytesToUtf8, randomBytes, utf8ToBytes} from '@noble/ciphers/utils.js';
+import {randomBytes, utf8ToBytes} from '@noble/ciphers/utils.js';
 import {hmac} from '@noble/hashes/hmac.js';
 import {sha256} from '@noble/hashes/sha2.js';
 import {bytesToHex, hexToBytes} from '@noble/hashes/utils.js';
@@ -80,6 +80,11 @@ export const buildDraftAssociatedData = (
     ['thematchers', APP_ENV, 'wizard-draft', 'v1', ownerLabel, scope, String(savedAt)].join('|'),
   );
 
+// The app's JavaScript engine has no TextDecoder, which the cipher library's
+// own decoder needs. Throws on bytes that are not UTF-8.
+const bytesToText = (bytes: Uint8Array) =>
+  decodeURIComponent(bytesToHex(bytes).replace(/../g, '%$&'));
+
 export type DraftCiphertext = {n: string; c: string};
 
 export const encryptDraftPayload = async (
@@ -109,7 +114,7 @@ export const decryptDraftPayload = async (
       associatedData,
     ).decrypt(hexToBytes(ciphertext.c));
 
-    return bytesToUtf8(opened);
+    return bytesToText(opened);
   } catch {
     return null;
   }

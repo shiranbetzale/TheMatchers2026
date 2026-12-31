@@ -51,13 +51,16 @@ const ArchiveCardItem = ({
           isRTL ? styles.relationshipBarRtl : styles.relationshipBarLtr,
         ]}>
         <CustomText
-          text={`${card.name || '—'} + ${card.partnerName || '—'}`}
+          text={card.partnerName ? `${card.name} + ${card.partnerName}` : card.name}
           customStyle={[
             styles.relationshipText,
             isRTL ? styles.textRtl : styles.textLtr,
           ]}
         />
 
+        {card.pendingStatusUpdate && (
+          <CustomText text="pendingStatusUpdate" customStyle={styles.relationshipBadge} />
+        )}
         {hasPartnerStatus && (
           <View
             style={[
@@ -80,6 +83,7 @@ const ArchiveCardItem = ({
 
       <MatchCard
         {...card}
+        status={card.pendingStatusUpdate ? '' : card.status}
         isEmbedded
         isSlide={false}
         isShowMeetingInfo={false}

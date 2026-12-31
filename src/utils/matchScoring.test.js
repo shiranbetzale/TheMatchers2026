@@ -47,6 +47,33 @@ describe('isBasicMatchCompatible', () => {
 });
 
 describe('scoreMatchProfiles', () => {
+  test('empty fields earn no city, location or switch points', () => {
+    const source = {
+      ...baseMale,
+      city: '  ',
+      matchIsWantSmoker: false,
+      matchIsHozerBitshuva: false,
+    };
+    const target = {...baseFemale, isStayInCurrentLocation: true, isSmoker: ''};
+    expect(scoreMatchProfiles(source, target).score).toBe(46);
+    expect(scoreMatchProfiles(target, source).score).toBe(46);
+  });
+
+  test.each([
+    ['matchWhatWorks', '3', 'whatWorks', 'working'],
+    ['matchEducation', '1', 'education', 'degree'],
+    ['matchTypeOfPhone', '1', 'typeOfPhone', 'kosherPhone'],
+    ['matchBodyStructure', '2', 'bodyStructure', 'averageBody'],
+    ['matchBeardType', '3', 'beardType', 'stubble'],
+    ['matchClothes', '2', 'clothes', 'colorfulDress'],
+  ])('scores %s consistently for saved IDs and labels', (key, id, field, label) => {
+    const source = {...baseFemale, [key]: [id]};
+    const byId = scoreMatchProfiles(source, {...baseMale, [field]: id});
+    const byLabel = scoreMatchProfiles(source, {...baseMale, [field]: label});
+    expect(byLabel.score).toBeGreaterThan(46);
+    expect(byLabel.score).toBe(byId.score);
+  });
+
   test('produces a higher score when more preferences align', () => {
     const weakMatch = scoreMatchProfiles(baseMale, baseFemale);
 
@@ -118,6 +145,32 @@ describe('buildAiSortedMatches', () => {
     expect(ids).not.toContain('m2');
     expect(ids).not.toContain('f2');
     expect(ids).toContain('f1');
+  });
+
+  test('ranks by both profiles and applies the 70% cutoff', () => {
+    const self = {...baseMale, matchStatus: ['1'], status: 'single', city: 'חיפה'};
+    const other = {...baseFemale, status: 'single', matchStatus: ['1'], city: 'חיפה'};
+    const profiles = [
+      self,
+      {...other, _id: 'below', city: 'עכו'},
+      {...other, _id: 'good'},
+      {...other, _id: 'best', matchTypeOfPhone: ['1']},
+    ];
+    self.typeOfPhone = 'kosherPhone';
+    const scores = matches => matches.map(card => [card.profileId, card.aiMatchScore]);
+    expect(scores(buildAiSortedMatches(currentCard, profiles))).toEqual([
+      ['best', 75],
+      ['good', 72],
+    ]);
+    expect(scores(buildAiSortedMatches(currentCard, profiles, {minScore: 0})))
+      .toContainEqual(['below', 67]);
+  });
+
+  test('never borrows another profile’s preferences for the same phone', () => {
+    const card = {...baseMale, phone: currentCard.phone, profileId: 'm1'};
+    const unrelated = {...baseMale, _id: 'm2', phone: card.phone, matchRangeAges: [50, 60]};
+    const matches = buildAiSortedMatches(card, [unrelated, baseFemale], {minScore: 0});
+    expect(matches.map(item => item.profileId)).toEqual(['f1']);
   });
 
   test('filters out matches below the minimum score', () => {

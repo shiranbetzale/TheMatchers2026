@@ -42,7 +42,7 @@ export const AllCardsContent = ({
   onDelete,
   onlyMine,
 }: ContentProps) => {
-  const {isRTL} = useLanguage();
+  const {isRTL, t} = useLanguage();
   const emptyStateKey =
     isFiltered && hasAnyCards
       ? 'noCardsMatchFilter'
@@ -51,9 +51,9 @@ export const AllCardsContent = ({
         : 'noCardsYet';
 
   const renderCard = ({item: card, index}: {item: MatchCardType; index: number}) => (
-    <View
+    <WhiteCard
       key={card.profileId || card.phone || String(index)}
-      style={styles.matchCardWrapper}>
+      customStyle={styles.matchCardFrame}>
       <CustomButton
         unstyled
         accessibilityLabel={card.name}
@@ -62,6 +62,7 @@ export const AllCardsContent = ({
         <MatchCard
           {...card}
           currentUserRole={currentUserRole}
+          isEmbedded
           isSlide={false}
           isShowMeetingInfo={false}
         />
@@ -69,14 +70,14 @@ export const AllCardsContent = ({
       {currentUserRole === 'admin' && card.profileId ? (
         <CustomButton
           unstyled
-          accessibilityLabel="deleteCandidate"
+          accessibilityLabel={t('deleteCandidate')}
+          hitSlop={0}
           style={styles.deleteCandidateButton}
           onPress={() => onDelete(card)}>
           <TrashSvg width={BUTTON_ICON_SIZE} height={BUTTON_ICON_SIZE} />
-          <CustomText text="delete" customStyle={styles.deleteCandidateText} />
         </CustomButton>
       ) : null}
-    </View>
+    </WhiteCard>
   );
 
   return (

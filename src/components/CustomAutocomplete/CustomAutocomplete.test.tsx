@@ -78,7 +78,11 @@ describe('CustomAutocomplete', () => {
 
   it('does not show suggestions when isEditable is false', async () => {
     const {queryByText, getByPlaceholderText} = await render(
-      <CustomAutocomplete text="cityLabel" options={options} isEditable={false} />,
+      <CustomAutocomplete
+        text="cityLabel"
+        options={options}
+        isEditable={false}
+      />,
     );
     await fireEvent(getByPlaceholderText('selectPlaceholder'), 'focus');
     expect(queryByText('Tel Aviv')).toBeNull();
@@ -106,5 +110,17 @@ describe('CustomAutocomplete', () => {
 
     await waitFor(() => expect(getByText('Netanya')).toBeTruthy());
     expect(queryByText('loading')).toBeNull();
+  });
+
+  it('does not keep the previous text once the value is emptied', async () => {
+    const {queryByDisplayValue, rerender} = await render(
+      <CustomAutocomplete text="cityLabel" options={options} value="Haifa" />,
+    );
+
+    await rerender(
+      <CustomAutocomplete text="cityLabel" options={options} value="" />,
+    );
+
+    expect(queryByDisplayValue('Haifa')).toBeNull();
   });
 });

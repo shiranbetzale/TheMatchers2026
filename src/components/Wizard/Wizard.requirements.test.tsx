@@ -1,5 +1,11 @@
 import React from 'react';
-import {act, fireEvent, render, renderHook, screen} from '@testing-library/react-native';
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+} from '@testing-library/react-native';
 import {useWizardFormState} from './useWizardFormState';
 import {buildEditPayload, buildProfilePayload} from './Wizard.helpers';
 import {getOptionSelectionValues} from '../../screens/Step1Screen/Step1Screen.helpers';
@@ -45,8 +51,8 @@ const female = {
   matchZerem: 'hasidic',
 };
 
-const open = async (profile: Record<string, unknown>) => {
-  mockParams = {mode: 'edit', profileId: 'p1'};
+const open = async (profile: Record<string, unknown>, restoreToAvailable = false) => {
+  mockParams = {mode: 'edit', profileId: 'p1', restoreToAvailable};
   (api.get as jest.Mock).mockImplementation((url: string) =>
     Promise.resolve({
       data: url === '/api/profiles/p1' ? {profile} : {profiles: [], users: []},
@@ -115,13 +121,16 @@ describe('choosing a value the card never had', () => {
     [1, 'hasidic'],
     [2, 'litvish'],
     [3, 'sephardicCommunity'],
-  ])('keeps hasidut and tribe when community %i is chosen', async (id, label) => {
-    const form = await open(noGender);
-    await form.choose('zerem', id, label);
+  ])(
+    'keeps hasidut and tribe when community %i is chosen',
+    async (id, label) => {
+      const form = await open(noGender);
+      await form.choose('zerem', id, label);
 
-    expect(form.values()).toMatchObject({hasidut: 'גור', tribe: 'תימנים'});
-    expect(form.sent()).toEqual({zerem: label});
-  });
+      expect(form.values()).toMatchObject({hasidut: 'גור', tribe: 'תימנים'});
+      expect(form.sent()).toEqual({zerem: label});
+    },
+  );
 });
 
 describe('changing a saved gender or community and changing it back', () => {
@@ -163,7 +172,9 @@ describe('changing a saved gender or community and changing it back', () => {
 
 describe('required checkbox groups', () => {
   const groups = (fields: typeof detailsFormArray) =>
-    fields.filter(field => field.fieldType === 'checkbox').map(field => field.id);
+    fields
+      .filter(field => field.fieldType === 'checkbox')
+      .map(field => field.id);
 
   // Every visible field filled, for a female candidate.
   const filled = (fields: typeof detailsFormArray) => ({
@@ -253,7 +264,11 @@ describe('age and height preference ranges', () => {
   });
 
   it('keeps a saved range when the height changes', async () => {
-    const form = await open({...female, hight: '1.66', matchRangeHeights: [166, 176]});
+    const form = await open({
+      ...female,
+      hight: '1.66',
+      matchRangeHeights: [166, 176],
+    });
     await act(async () => form.result.current.updateFormValue('hight', '1.70'));
 
     expect(form.sent()).toEqual({hight: '1.70'});
@@ -281,12 +296,21 @@ describe('age and height preference ranges', () => {
 
 describe('matching ignores preferences the form does not show', () => {
   it.each([
-    [{gender: 'female', matchZerem: 'litvish', matchHasidut: 'גור'}, {hasidut: 'גור'}],
+    [
+      {gender: 'female', matchZerem: 'litvish', matchHasidut: 'גור'},
+      {hasidut: 'גור'},
+    ],
     [{gender: 'female', matchTribe: 'תימנים'}, {tribe: 'תימנים'}],
     [{gender: 'male', matchBeardType: ['1']}, {beardType: '1'}],
     [{gender: 'male', matchClothes: ['1']}, {clothes: '1'}],
-    [{gender: 'male', isCohen: 'true', matchStatus: ['3']}, {status: 'divorced'}],
-    [{gender: 'female', status: 'divorced', matchIsWantCohen: 'false'}, {isCohen: 'false'}],
+    [
+      {gender: 'male', isCohen: 'true', matchStatus: ['3']},
+      {status: 'divorced'},
+    ],
+    [
+      {gender: 'female', status: 'divorced', matchIsWantCohen: 'false'},
+      {isCohen: 'false'},
+    ],
   ])('%j', (source, target) => {
     expect(scoreOneWay(source, target).score).toBe(0);
   });
@@ -328,6 +352,20 @@ describe('editing a card with missing selections and ranges', () => {
   const exempt = (values: Record<string, string>) =>
     JSON.parse(values.legacyEmptyFields);
 
+  it('requires a fresh marital status when restoring from the archive', async () => {
+    const form = await open({
+      ...sparse,
+      countOfChildren: 0,
+      status: 'archived',
+      maritalStatus: 'singleStatus',
+      relationshipStatus: 'engaged',
+    }, true);
+    expect(form.result.current.isStepComplete(1)).toBe(false);
+    await form.choose('status', 3, 'divorcedStatus');
+    expect(form.result.current.isStepComplete(1)).toBe(true);
+    expect(form.sent().maritalStatus).toBe('divorcedStatus');
+  });
+
   it('does not require what the card never had', async () => {
     const form = await open(sparse);
 
@@ -339,12 +377,9 @@ describe('editing a card with missing selections and ranges', () => {
         'matchCountOfChildren',
       ]),
     );
-    expect(isFormComplete(detailsFormArray, form.values())).toBe(
-      isFormComplete(detailsFormArray, {
-        ...form.values(),
-        legacyEmptyFields: '',
-      }),
-    );
+    // Text fields the card never had do not block it either.
+    expect(form.result.current.isStepComplete(1)).toBe(true);
+    expect(form.result.current.isStepComplete(2)).toBe(true);
     expect(form.sent()).toEqual({});
   });
 
@@ -367,12 +402,55 @@ describe('editing a card with missing selections and ranges', () => {
     expect(exempt(form.values())).not.toContain('matchCountOfChildren');
   });
 
-  it('lets a collaborator save despite missing details', async () => {
-    const form = await open(female);
+  it('still asks who the candidate is', async () => {
+    const form = await open({...female, phone: ''});
 
     expect(form.result.current.isStepComplete(1)).toBe(false);
-    expect(
-      form.result.current.isStepComplete(1, {checkFields: false}),
-    ).toBe(true);
+  });
+
+  it('asks for a detail once a choice in this edit makes it apply', async () => {
+    const form = await open({...female, countOfChildren: ''});
+
+    await form.set({status: 'divorcedWithChildrenStatus', statusOptionId: '5'});
+
+    expect(form.result.current.isStepComplete(1)).toBe(false);
+  });
+
+  it('shows a saved name of several words without splitting or resending it', async () => {
+    const form = await open({...female, fullName: 'שרה לאה כהן'});
+
+    expect(form.values()).toMatchObject({
+      firstName: '',
+      savedFullName: 'שרה לאה כהן',
+    });
+    expect(form.result.current.isStepComplete(1)).toBe(true);
+    expect(form.sent()).toEqual({});
+  });
+
+  it('keeps a stale children count until what made it stale changes', async () => {
+    const form = await open({
+      ...noGender,
+      gender: 'male',
+      isCohen: 'true',
+      matchStatus: ['1', '3'],
+      matchCountOfChildren: [0, 2],
+    });
+
+    expect(form.sent()).toEqual({});
+
+    await act(async () =>
+      form.result.current.updateFormValue('matchStatus', '["1"]'),
+    );
+
+    expect(form.sent()).toMatchObject({matchCountOfChildren: ''});
+  });
+
+  it('lets a collaborator save despite missing details', async () => {
+    const form = await open({...female, phone: ''});
+
+    expect(form.result.current.isStepComplete(1)).toBe(false);
+    expect(form.result.current.isStepComplete(1, {checkFields: false})).toBe(
+      true,
+    );
   });
 });

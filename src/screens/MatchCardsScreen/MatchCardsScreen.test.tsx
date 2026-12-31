@@ -104,6 +104,22 @@ describe('MatchCardsScreen', () => {
     const {findByText} = await render(<MatchCardsScreen />);
 
     expect(await findByText('Yossi Levi')).toBeTruthy();
+    expect(await findByText('23%')).toBeTruthy();
+  });
+
+  it('shows an error instead of claiming there are no matches on failure', async () => {
+    (getSessionRole as jest.Mock).mockResolvedValueOnce('admin');
+    (getSessionUser as jest.Mock).mockResolvedValueOnce({id: 'admin1'});
+    mockEmptyProfileEndpoints();
+    (api.get as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const {findByText} = await render(<MatchCardsScreen />);
+      const message = /matchesLoadError|לא ניתן לטעון את ההתאמות|Matches could not be loaded/;
+      expect(await findByText(message)).toBeTruthy();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('does not crash when getSessionRole/getSessionUser reject (regression guard)', async () => {

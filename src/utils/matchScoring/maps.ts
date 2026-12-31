@@ -1,3 +1,18 @@
+import matchFormArray from '../MatchFormFields';
+
+// Checkboxes store option IDs, while single selections can store label keys.
+export const optionIds = (fieldId: string): Record<string, string> => {
+  const field = matchFormArray.find(item => item.id === fieldId);
+  return Object.fromEntries(
+    (field?.options ?? []).flatMap(option =>
+      [option.label, ...Object.values(option.genderLabels ?? {})].map(label => [
+        label,
+        String(option.id),
+      ]),
+    ),
+  );
+};
+
 export const STATUS_MAP: Record<string, string> = {
   single: '1',
   singlestatus: '1',
@@ -12,6 +27,7 @@ export const STATUS_MAP: Record<string, string> = {
 };
 
 export const HASHKAFA_MAP: Record<string, string> = {
+  ...optionIds('matchHashkafa'),
   religious: '1',
   religiousstatus: '1',
   haredi: '2',

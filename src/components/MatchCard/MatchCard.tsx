@@ -137,7 +137,9 @@ const MatchCard = (props: MatchCardType) => {
         statusPillText={statusPillText}
         details={details}
         isImagePreviewEnabled={isImagePreviewEnabled}
-        displayImage={displayImages[0]}
+        displayImage={
+          displayImages[props.mainImageIndex ?? 0] || displayImages[0]
+        }
         onOpenImagePreview={openImagePreview}
       />
 

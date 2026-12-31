@@ -69,8 +69,6 @@ const setup = async (overrides: Record<string, unknown> = {}) => {
       isMultipleRegistration: false,
       needsCandidatePermission: false,
       hasCandidatePermission: false,
-      partnerProfileByName: {},
-      checkPartnerOutsideApp: () => false,
       resolveEditProfileIdForSave: async () => '',
       isSubmitting: false,
       setIsSubmitting,
@@ -100,7 +98,7 @@ describe('useWizardSubmit session failures', () => {
 
   test('a 503 keeps the session and the draft, and shows a temporary error', async () => {
     mockPost.mockRejectedValueOnce(apiError(503, {error: 'temporarily_unavailable'}));
-    const {hook, setSubmitErrorKey} = await setup();
+    const {hook} = await setup();
 
     await submit(hook);
 
@@ -108,7 +106,9 @@ describe('useWizardSubmit session failures', () => {
     expect(clearSession).not.toHaveBeenCalled();
     expect(clearCandidateWizardDraft).not.toHaveBeenCalled();
     expect(mockDispatch).not.toHaveBeenCalled();
-    expect(setSubmitErrorKey).toHaveBeenCalledWith('temporarilyUnavailable');
+    expect(mockShowMessage).toHaveBeenCalledWith(
+      expect.objectContaining({message: 'temporarilyUnavailable'}),
+    );
   });
 
   test('a 401 ends the session but keeps the encrypted draft for re-authentication', async () => {
@@ -124,12 +124,14 @@ describe('useWizardSubmit session failures', () => {
 
   test('a 401 ends the session and returns to Login without creating anything', async () => {
     mockPost.mockRejectedValueOnce(apiError(401, {error: 'unauthorized'}));
-    const {hook, setSubmitErrorKey} = await setup();
+    const {hook} = await setup();
 
     await submit(hook);
 
     expect(endSession).toHaveBeenCalledTimes(1);
-    expect(setSubmitErrorKey).toHaveBeenCalledWith('sessionReauthRequired');
+    expect(mockShowMessage).toHaveBeenCalledWith(
+      expect.objectContaining({message: 'sessionReauthRequired'}),
+    );
     expect(mockShowMessage).toHaveBeenCalledWith(
       expect.objectContaining({type: 'error', message: 'sessionReauthRequired'}),
     );
@@ -144,13 +146,17 @@ describe('useWizardSubmit session failures', () => {
     mockPost.mockRejectedValueOnce(
       apiError(403, {error: 'matchmaker_link_required'}),
     );
-    const {hook, setSubmitErrorKey} = await setup();
+    const {hook} = await setup();
 
     await submit(hook);
 
     expect(endSession).toHaveBeenCalledTimes(1);
-    expect(setSubmitErrorKey).toHaveBeenCalledWith('sessionReauthRequired');
-    expect(setSubmitErrorKey).not.toHaveBeenCalledWith('errorProfileCreateDenied');
+    expect(mockShowMessage).toHaveBeenCalledWith(
+      expect.objectContaining({message: 'sessionReauthRequired'}),
+    );
+    expect(mockShowMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({message: 'errorProfileCreateDenied'}),
+    );
     expect(mockDispatch).toHaveBeenCalledWith(
       expect.objectContaining({type: 'RESET'}),
     );
@@ -158,12 +164,14 @@ describe('useWizardSubmit session failures', () => {
 
   test('an ordinary 403 is reported as a denied create and keeps the session', async () => {
     mockPost.mockRejectedValueOnce(apiError(403, {error: 'forbidden'}));
-    const {hook, setSubmitErrorKey} = await setup();
+    const {hook} = await setup();
 
     await submit(hook);
 
     expect(endSession).not.toHaveBeenCalled();
-    expect(setSubmitErrorKey).toHaveBeenCalledWith('errorProfileCreateDenied');
+    expect(mockShowMessage).toHaveBeenCalledWith(
+      expect.objectContaining({message: 'errorProfileCreateDenied'}),
+    );
     expect(mockDispatch).not.toHaveBeenCalled();
   });
 
@@ -192,32 +200,104 @@ describe('useWizardSubmit session failures', () => {
     mockPost.mockRejectedValueOnce(
       apiError(409, {error: 'partner_sync_required'}),
     );
-    const {hook, setSubmitErrorKey} = await setup();
+    const {hook} = await setup();
 
     await submit(hook);
 
     expect(endSession).not.toHaveBeenCalled();
-    expect(setSubmitErrorKey).toHaveBeenCalledWith('partnerSyncRequired');
-    expect(setSubmitErrorKey).not.toHaveBeenCalledWith('candidateAlreadyExists');
+    expect(mockShowMessage).toHaveBeenCalledWith(
+      expect.objectContaining({message: 'partnerSyncRequired'}),
+    );
+    expect(mockShowMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({message: 'candidateAlreadyExists'}),
+    );
   });
 
   test('partner_forbidden is reported without ending the session', async () => {
     mockPost.mockRejectedValueOnce(apiError(403, {error: 'partner_forbidden'}));
-    const {hook, setSubmitErrorKey} = await setup();
+    const {hook} = await setup();
 
     await submit(hook);
 
     expect(endSession).not.toHaveBeenCalled();
-    expect(setSubmitErrorKey).toHaveBeenCalledWith('partnerForbidden');
+    expect(mockShowMessage).toHaveBeenCalledWith(
+      expect.objectContaining({message: 'partnerForbidden'}),
+    );
   });
 
-  test('a plain 409 stays a duplicate-candidate error', async () => {
-    mockPost.mockRejectedValueOnce(apiError(409, {error: 'duplicate'}));
-    const {hook, setSubmitErrorKey} = await setup();
+  test.each([
+    ['partner_already_linked', 'partnerAlreadyLinked'],
+    ['profile_changed', 'profileChanged'],
+    ['candidate_already_exists', 'candidateAlreadyExists'],
+    ['other', 'saveChangesError'],
+  ])('editing keeps the selected partner and reports %s', async (error, key) => {
+    (api.put as jest.Mock).mockRejectedValueOnce(apiError(409, {error}));
+    const values = {
+      ...baseValues,
+      partnerName: 'דוד',
+      partnerProfileId: 'existing-partner',
+      isEngaged: 'true',
+    };
+    const {hook} = await setup({
+      isEditMode: true,
+      editBaseline: {values},
+      formValues: {...values, isEngaged: 'false', isMarried: 'true'},
+      resolveEditProfileIdForSave: async () => 'current',
+    });
 
     await submit(hook);
 
-    expect(setSubmitErrorKey).toHaveBeenCalledWith('candidateAlreadyExists');
+    expect(api.put).toHaveBeenCalledWith(
+      '/api/profiles/current',
+      expect.objectContaining({
+        relationshipStatus: 'married',
+        partnerProfileId: 'existing-partner',
+        partnerOutsideApp: false,
+      }),
+    );
+    expect(mockShowMessage).toHaveBeenCalledWith(
+      expect.objectContaining({message: key}),
+    );
+    expect(mockShowMessage).toHaveBeenCalledWith({type: 'error', message: key});
+  });
+
+  test('restoration submits the selected status for only the opened card', async () => {
+    const restore = {
+      isEditMode: true,
+      shouldRestoreToAvailable: true,
+      editBaseline: {values: baseValues},
+      resolveEditProfileIdForSave: async () => 'current',
+    };
+    const empty = await setup(restore);
+    await submit(empty.hook);
+    expect(api.put).not.toHaveBeenCalled();
+    expect(empty.setWizardStep).toHaveBeenCalledWith(1);
+
+    const chosen = await setup({
+      ...restore,
+      formValues: {...baseValues, status: 'divorcedStatus'},
+    });
+    await submit(chosen.hook);
+    expect(api.put).toHaveBeenCalledTimes(1);
+    expect(api.put).toHaveBeenCalledWith(
+      '/api/profiles/current',
+      expect.objectContaining({
+        status: 'active',
+        maritalStatus: 'divorcedStatus',
+        relationshipStatus: '',
+      }),
+    );
+  });
+
+  test('a duplicate code stays a duplicate-candidate error', async () => {
+    mockPost.mockRejectedValueOnce(apiError(409, {error: 'duplicate'}));
+    const {hook} = await setup();
+
+    await submit(hook);
+
+    expect(mockShowMessage).toHaveBeenCalledWith(
+      expect.objectContaining({message: 'candidateAlreadyExists'}),
+    );
     expect(endSession).not.toHaveBeenCalled();
   });
 
@@ -225,11 +305,13 @@ describe('useWizardSubmit session failures', () => {
     mockPost.mockRejectedValueOnce(
       apiError(400, {error: 'candidate_permission_required'}),
     );
-    const {hook, setSubmitErrorKey, setWizardStep} = await setup();
+    const {hook, setWizardStep} = await setup();
 
     await submit(hook);
 
-    expect(setSubmitErrorKey).toHaveBeenCalledWith('candidatePermissionRequired');
+    expect(mockShowMessage).toHaveBeenCalledWith(
+      expect.objectContaining({message: 'candidatePermissionRequired'}),
+    );
     expect(setWizardStep).toHaveBeenCalledWith(1);
     expect(endSession).not.toHaveBeenCalled();
   });
@@ -363,12 +445,14 @@ describe('useWizardSubmit edit payload', () => {
   });
 
   test('nothing is saved when the card was not loaded', async () => {
-    const {hook, setSubmitErrorKey} = await edit(null);
+    const {hook} = await edit(null);
 
     await submit(hook);
 
     expect(mockPut).not.toHaveBeenCalled();
-    expect(setSubmitErrorKey).toHaveBeenCalledWith('profileNotFoundForUpdate');
+    expect(mockShowMessage).toHaveBeenCalledWith(
+      expect.objectContaining({message: 'profileNotFoundForUpdate'}),
+    );
   });
 });
 

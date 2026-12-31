@@ -7,7 +7,7 @@ import {getVisibleFields, getVisibleOptions} from './visibility';
 const isFilled = (value: unknown) =>
   value !== undefined && value !== null && String(value).trim().length > 0;
 
-// Set when a saved card is opened: the selections and ranges it never had.
+// Set when a saved card is opened: the required fields it has no value for.
 // Editing such a card does not require them.
 export const LEGACY_EMPTY_KEY = 'legacyEmptyFields';
 
@@ -80,16 +80,24 @@ export const hasVisibleFieldErrors = (
     Boolean(errors[field.id]),
   );
 
-// The checkbox groups and ranges a saved card has no value for. A field that is
-// shown only under a condition counts only when it was shown.
+// Who the candidate is, and what the form itself depends on. A card without one
+// of these is still asked for it.
+const ALWAYS_REQUIRED_IDS = new Set([
+  'firstName',
+  'lastName',
+  'phone',
+  'gender',
+]);
+
+// The required fields a saved card has no value for. A field that is shown only
+// under a condition counts only when it was shown, so choosing that condition in
+// this edit still asks for it. A checkbox group counts either way.
 export const getLegacyEmptyFields = (
   fields: FormField[],
   values: Record<string, string>,
 ) =>
   fields
-    .filter(
-      field => field.fieldType === 'checkbox' || field.fieldType === 'range',
-    )
+    .filter(field => !ALWAYS_REQUIRED_IDS.has(field.id))
     .filter(
       field =>
         field.fieldType === 'checkbox' ||

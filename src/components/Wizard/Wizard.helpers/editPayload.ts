@@ -85,7 +85,8 @@ export const buildEditPayload = (
   RELATIONSHIP_KEYS.forEach(key => delete changes[key]);
   const relationshipChanged = RELATIONSHIP_INPUTS.some(
     key =>
-      String(values[key] || 'false') !== String(baseline.values[key] || 'false'),
+      String(values[key] || 'false') !==
+      String(baseline.values[key] || 'false'),
   );
   if (relationshipChanged) {
     RELATIONSHIP_KEYS.forEach(key => {
@@ -116,6 +117,7 @@ export const buildEditPayload = (
   if (
     !isEmptyValue(baseline.values.matchCountOfChildren) &&
     values.matchStatus &&
+    ['matchStatus', 'gender', 'isCohen'].some(key => key in changes) &&
     !isChildrenCountApplicable(values)
   ) {
     changes.matchCountOfChildren = '';

@@ -1,4 +1,5 @@
 import detailsFormArray from './DetailsFormFields';
+import {educationSelections} from './education';
 import i18n from './i18n';
 
 const translate = (key?: string | number) => {
@@ -57,7 +58,10 @@ export const formatProfileOptionValue = (
   const genderKey =
     gender === 'male' || gender === 'female' ? gender : undefined;
 
-  const formattedValues = parseOptionValues(value).map(item => {
+  const items = parseOptionValues(value);
+  const selections =
+    fieldId === 'education' ? educationSelections(fieldId, items) : items;
+  const formattedValues = selections.map(item => {
     const option = field.options?.find(
       nextOption =>
         String(nextOption.id) === item ||

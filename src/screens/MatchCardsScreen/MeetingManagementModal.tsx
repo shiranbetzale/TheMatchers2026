@@ -126,7 +126,14 @@ const MeetingManagementModal = ({
 
     setCurrentCard(card => ({
       ...card,
-      partnerName: option?.label || '',
+      // The stored name, without the details added to tell namesakes apart.
+      partnerName:
+        allProfiles.find(
+          profile =>
+            String(profile._id || profile.id || '') === partnerProfileId,
+        )?.fullName ||
+        option?.label ||
+        '',
       partnerProfileId: partnerProfileId || undefined,
       collaborationMatchmaker:
         collaborationMatchmaker || card.collaborationMatchmaker,

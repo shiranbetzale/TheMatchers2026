@@ -63,4 +63,20 @@ describe('CustomDatePicker', () => {
     picker = getByType('DatePicker' as any);
     expect(picker.props.open).toBe(false);
   });
+
+  it('does not keep a picked date once the value is emptied', async () => {
+    const {getByLabelText, getByText, rerender} = await render(
+      <CustomDatePicker text="birthDate" />,
+    );
+    await fireEvent.press(getByLabelText('selectDate: birthDate'));
+    await fireEvent(
+      getByType('DatePicker' as any),
+      'confirm',
+      new Date('2000-06-01'),
+    );
+
+    await rerender(<CustomDatePicker text="birthDate" value="" />);
+
+    expect(getByText('selectDate')).toBeTruthy();
+  });
 });

@@ -8,6 +8,7 @@ import {startLoading, stopLoading} from './api.loader';
 import {showNetworkError} from './api.networkError';
 import {notifyUnauthorized} from './unauthorizedRequest';
 import {notifyRequestSucceeded} from './connectivity';
+import {isProfileWrite, notifyProfilesChanged} from './profileChanges';
 
 export {enableGlobalApiLoader} from './api.loader';
 
@@ -74,6 +75,9 @@ api.interceptors.response.use(
       stopLoading();
     }
     notifyRequestSucceeded();
+    if (isProfileWrite(response.config.method, response.config.url)) {
+      notifyProfilesChanged();
+    }
     return response;
   },
   error => {
@@ -81,7 +85,11 @@ api.interceptors.response.use(
       stopLoading();
     }
     const sentToken = Boolean(error?.config?.headers?.Authorization);
-    if (error?.response?.status === 401 && sentToken && !error?.config?.skipAuthToken) {
+    if (
+      error?.response?.status === 401 &&
+      sentToken &&
+      !error?.config?.skipAuthToken
+    ) {
       notifyUnauthorized();
     }
     return Promise.reject(error);

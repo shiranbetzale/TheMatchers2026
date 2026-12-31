@@ -28,7 +28,7 @@ export const useAutocompleteOptions = ({
   const requestIdRef = useRef(0);
   const inputRef = useRef<TextInput>(null);
 
-  const valueText = value?.toString() || selectedText;
+  const valueText = value?.toString() ?? selectedText;
 
   useEffect(() => {
     setRemoteOptions(options);

@@ -4,9 +4,7 @@ import {styles} from './CustomDatePicker.style';
 import {CustomDatePickerType} from './CustomDatePicker.type';
 import DatePicker from 'react-native-date-picker';
 import CustomText from '../CustomText/CustomText';
-import CustomButton, {
-  BUTTON_ICON_SIZE,
-} from '../CustomButton/CustomButton';
+import CustomButton, {BUTTON_ICON_SIZE} from '../CustomButton/CustomButton';
 import DatePickerSvg from '../../assets/images/datePicker.svg';
 import {FontsStyle} from '../../utils/FontsStyle';
 import {useLanguage} from '../../utils/LanguageProvider';
@@ -14,12 +12,10 @@ import {useLanguage} from '../../utils/LanguageProvider';
 const CustomDatePicker = (props: CustomDatePickerType) => {
   const {text, value, maxDate, isEditable = true, onChangeDate} = props;
   const {isRTL, language, t} = useLanguage();
-  const [date, setDate] = useState<Date | undefined>();
   const [open, setOpen] = useState<boolean>(false);
   const valueDate = value ? new Date(value) : undefined;
   const selectedDate =
-    date ||
-    (valueDate && !Number.isNaN(valueDate.getTime()) ? valueDate : undefined);
+    valueDate && !Number.isNaN(valueDate.getTime()) ? valueDate : undefined;
   const pickerDate = selectedDate || maxDate || new Date();
 
   useEffect(() => {
@@ -72,10 +68,7 @@ const CustomDatePicker = (props: CustomDatePickerType) => {
             isRTL ? styles.textRight : styles.textLeft,
           ]}
         />
-        <DatePickerSvg
-          width={BUTTON_ICON_SIZE}
-          height={BUTTON_ICON_SIZE}
-        />
+        <DatePickerSvg width={BUTTON_ICON_SIZE} height={BUTTON_ICON_SIZE} />
       </CustomButton>
       <DatePicker
         modal
@@ -88,7 +81,6 @@ const CustomDatePicker = (props: CustomDatePickerType) => {
             return;
           }
 
-          setDate(nextDate);
           onChangeDate?.(nextDate);
         }}
         onCancel={() => {

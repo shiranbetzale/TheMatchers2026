@@ -61,7 +61,7 @@ function listRoute(router) {
         });
 
         const enrichedProfiles =
-          await enrichProfilesWithMatcher(filteredProfiles);
+          await enrichProfilesWithMatcher(filteredProfiles, req.user.role);
 
         res.json({profiles: enrichedProfiles});
       } catch (error) {

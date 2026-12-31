@@ -1,4 +1,4 @@
-import {renderHook} from '@testing-library/react-native';
+import {act, renderHook} from '@testing-library/react-native';
 import {useRelationshipDraft} from './useRelationshipDraft';
 
 jest.mock('../../utils/LanguageProvider', () => ({
@@ -39,7 +39,20 @@ describe('useRelationshipDraft partner suggestions', () => {
       sibling('child-b', 'Yoni', 'male'),
     ]);
 
-    expect(result.current.filteredPartnerSuggestions).toEqual(['Yoni']);
+    expect(result.current.filteredPartnerSuggestions.map(s => s.name)).toEqual(['Yoni']);
+  });
+
+  it('allows the current fiancé and excludes a partner linked elsewhere', async () => {
+    const {result} = await renderDraft('current', [
+      {
+        ...sibling('partner', 'David', 'male'),
+        partnerProfileId: 'current',
+        relationshipStatus: 'engaged',
+      },
+      {...sibling('other', 'Eli', 'male'), partnerProfileId: 'third'},
+    ]);
+
+    expect(result.current.filteredPartnerSuggestions.map(s => s.name)).toEqual(['David']);
   });
 
   it('still excludes the child being edited itself', async () => {
@@ -48,6 +61,56 @@ describe('useRelationshipDraft partner suggestions', () => {
       sibling('child-b', 'Eli', 'male'),
     ]);
 
-    expect(result.current.filteredPartnerSuggestions).toEqual(['Eli']);
+    expect(result.current.filteredPartnerSuggestions.map(s => s.name)).toEqual(['Eli']);
+  });
+
+  const namesakes = [
+    {...sibling('first', 'David Levi', 'male', '0501111111'), age: 24, city: 'Haifa'},
+    {...sibling('second', 'David Levi', 'male', '0502222222'), age: 29, city: 'Elad'},
+  ];
+
+  it('links the chosen one of two candidates with the same name', async () => {
+    const {result} = await renderDraft('current', namesakes);
+
+    expect(result.current.filteredPartnerSuggestions.map(s => s.label)).toEqual([
+      'David Levi (24, Haifa)',
+      'David Levi (29, Elad)',
+    ]);
+    for (const id of ['first', 'second']) {
+      await act(async () => result.current.selectPartner(id));
+      expect(result.current.relationshipDraft.partnerProfileId).toBe(id);
+      expect(result.current.relationshipDraft.partnerName).toBe('David Levi');
+    }
+  });
+
+  it('records a typed name as external and never links a profile by name', async () => {
+    const {result} = await renderDraft('current', namesakes);
+
+    await act(async () => result.current.typePartnerName('David Levi'));
+
+    expect(result.current.relationshipDraft.partnerProfileId).toBe('');
+    expect(result.current.relationshipDraft.partnerOutsideApp).toBe('true');
+  });
+
+  it('keeps the saved link when its name is typed back', async () => {
+    const saved = {
+      gender: 'female',
+      partnerName: 'Dan',
+      partnerProfileId: 'dan',
+    } as any;
+    const {result} = await renderHook(() =>
+      useRelationshipDraft({
+        formValues: saved,
+        updateFormValues: jest.fn(),
+        editProfileId: 'current',
+        profilesCache: [],
+      }),
+    );
+
+    await act(async () => result.current.typePartnerName('Da'));
+    expect(result.current.relationshipDraft.partnerProfileId).toBe('');
+    await act(async () => result.current.typePartnerName('Dan'));
+    expect(result.current.relationshipDraft.partnerProfileId).toBe('dan');
+    expect(result.current.relationshipDraft.partnerOutsideApp).toBe('false');
   });
 });

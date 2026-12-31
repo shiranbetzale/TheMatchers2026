@@ -96,9 +96,14 @@ export const normalizeCity = (value: unknown) =>
     .replace(/[־-]/g, ' ')
     .replace(/\s+/g, '');
 
+export const sameCity = (first: unknown, second: unknown) => {
+  const city = normalizeCity(first);
+  return Boolean(city) && city === normalizeCity(second);
+};
+
 export const isTrueValue = (value: unknown) => String(value) === 'true';
 
 export const isFalseValue = (value: unknown) => String(value) === 'false';
 
 export const getProfileId = (profile: any) =>
-  String(profile?._id || profile?.id || '');
+  String(profile?._id || profile?.id || profile?.profileId || '');

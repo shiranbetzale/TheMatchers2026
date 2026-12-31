@@ -5,6 +5,7 @@ const {notifyProfileCreated} = require('../../services/pushNotifications');
 const {
   validateProfilePayload,
   assertCanLinkPartner,
+  assertPartnerNamed,
   createAccessError,
   resolveActiveMatchmaker,
   assertNoDuplicateCandidate,
@@ -85,6 +86,7 @@ function createRoute(router) {
 
         validateProfilePayload(payload);
         assertRequiredGroups(payload);
+        assertPartnerNamed(payload);
 
         // Photos may be attached only when they were uploaded by this account.
         // The stored value is the canonical reference, not a URL.
@@ -130,7 +132,7 @@ function createRoute(router) {
         } finally {
           await releaseCandidate();
         }
-        const [enrichedProfile] = await enrichProfilesWithMatcher(profile);
+        const [enrichedProfile] = await enrichProfilesWithMatcher(profile, req.user.role);
 
         notifyProfileCreated(profile).catch(error => {
           console.warn(

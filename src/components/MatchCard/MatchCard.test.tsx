@@ -105,4 +105,24 @@ describe('MatchCard', () => {
     );
     expect(visibleModal).toBeUndefined();
   });
+
+  it('shows the photo chosen as the default', async () => {
+    const images = [
+      'https://example.test/a.jpg',
+      'https://example.test/b.jpg',
+    ];
+    const shown = (screen: Awaited<ReturnType<typeof render>>) =>
+      JSON.stringify(screen.toJSON());
+
+    const chosen = await render(
+      <MatchCard {...baseCard} images={images} mainImageIndex={1} />,
+    );
+    expect(shown(chosen)).toContain('b.jpg');
+    expect(shown(chosen)).not.toContain('a.jpg');
+
+    const stale = await render(
+      <MatchCard {...baseCard} images={images} mainImageIndex={5} />,
+    );
+    expect(shown(stale)).toContain('a.jpg');
+  });
 });

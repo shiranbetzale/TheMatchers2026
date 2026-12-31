@@ -9,7 +9,7 @@ import {useLanguage} from '../../utils/LanguageProvider';
 import {Option} from '../../utils/FormFields.type';
 import {styles} from './Wizard.style';
 import {WizardFormValues} from './Wizard.type';
-import {getRelationshipStatusTextKey, normalizeName} from './Wizard.helpers';
+import {getRelationshipStatusTextKey} from './Wizard.helpers';
 
 type RelationshipModalProps = {
   isEditMode: boolean;
@@ -23,13 +23,9 @@ type RelationshipModalProps = {
   matchmakerOptions: Option[];
   isPartnerSearchFocused: boolean;
   setIsPartnerSearchFocused: (value: boolean) => void;
-  partnerProfileByName: Record<string, string>;
-  checkPartnerOutsideApp: (
-    relationshipStatus: string,
-    partnerName: string,
-  ) => boolean;
-  filteredPartnerSuggestions: string[];
-  selectPartner: (partnerName: string) => void;
+  typePartnerName: (partnerName: string) => void;
+  filteredPartnerSuggestions: {id: string; label: string}[];
+  selectPartner: (partnerProfileId: string) => void;
   saveRelationshipDraft: () => void;
 };
 
@@ -45,8 +41,7 @@ const RelationshipModal = ({
   matchmakerOptions,
   isPartnerSearchFocused,
   setIsPartnerSearchFocused,
-  partnerProfileByName,
-  checkPartnerOutsideApp,
+  typePartnerName,
   filteredPartnerSuggestions,
   selectPartner,
   saveRelationshipDraft,
@@ -69,7 +64,8 @@ const RelationshipModal = ({
   const selectedCollaborationMatchmakerLabel =
     matchmakerOptions.find(
       option =>
-        String(option.value || '') === relationshipDraft.collaborationMatchmaker,
+        String(option.value || '') ===
+        relationshipDraft.collaborationMatchmaker,
     )?.label || '';
   const shouldShowPartnerSearch = Boolean(draftRelationshipStatus);
 
@@ -160,17 +156,7 @@ const RelationshipModal = ({
             placeholderTextColor={Colors.placeholder}
             onFocus={() => setIsPartnerSearchFocused(true)}
             onChangeText={value => {
-              const matchedPartnerProfileId =
-                partnerProfileByName[normalizeName(value)] || '';
-
-              setRelationshipDraft(currentDraft => ({
-                ...currentDraft,
-                partnerName: value,
-                partnerProfileId: matchedPartnerProfileId,
-                partnerOutsideApp: String(
-                  checkPartnerOutsideApp(draftRelationshipStatus, value.trim()),
-                ),
-              }));
+              typePartnerName(value);
               setIsPartnerSearchFocused(true);
             }}
           />
@@ -178,15 +164,15 @@ const RelationshipModal = ({
           {!isSubmitting && isPartnerSearchFocused ? (
             <View style={styles.suggestionsPanel}>
               {filteredPartnerSuggestions.length > 0 ? (
-                filteredPartnerSuggestions.slice(0, 5).map(partnerName => (
+                filteredPartnerSuggestions.slice(0, 5).map(suggestion => (
                   <CustomButton
                     unstyled
-                    key={partnerName}
+                    key={suggestion.id}
                     activeOpacity={0.82}
-                    onPress={() => selectPartner(partnerName)}
+                    onPress={() => selectPartner(suggestion.id)}
                     style={styles.suggestionItem}>
                     <CustomText
-                      text={partnerName}
+                      text={suggestion.label}
                       customStyle={[
                         styles.suggestionText,
                         isRTL ? styles.textRight : styles.textLeft,

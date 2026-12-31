@@ -101,7 +101,10 @@ describe('POST /api/profiles', () => {
 
     expect(response.status).toBe(201);
     expect(response.body.profile.assignedMatchmaker).toBe(String(matchmaker.user.id));
-    expect(response.body.profile.matcherPhone).toBe('0500000070');
+    expect(response.body.profile.phone).toBe('0500000011');
+    expect(response.body.profile).not.toHaveProperty('matcherPhone');
+    const stored = await Profile.findById(response.body.profile._id);
+    expect(stored.matcherPhone).toBe('0500000070');
     expect(response.body.profile.ownerUserId).toBe('candidate-0500000080');
   });
 
@@ -291,6 +294,7 @@ describe('PUT /api/profiles/:id relationship lifecycle', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({
         status: 'active',
+        maritalStatus: 'singleStatus',
         relationshipStatus: '',
         archivedReason: '',
         partnerName: '',
@@ -319,12 +323,14 @@ describe('PATCH /api/profiles/:id/unarchive', () => {
 
     const response = await request(app)
       .patch(`/api/profiles/${profile.id}/unarchive`)
-      .set('Authorization', `Bearer ${token}`);
+      .set('Authorization', `Bearer ${token}`)
+      .send({maritalStatus: 'singleStatus'});
 
     expect(response.status).toBe(200);
     expect(response.body.profile).toMatchObject({
       status: 'active',
-      relationshipStatus: 'single',
+      relationshipStatus: '',
+      maritalStatus: 'singleStatus',
     });
   });
 });

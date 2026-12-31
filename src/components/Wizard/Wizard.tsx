@@ -30,6 +30,7 @@ import {BUTTON_ICON_SIZE} from '../CustomButton/CustomButton';
 import CustomButton from '../CustomButton/CustomButton';
 import {getPartnerGenderFromValues} from './Wizard.helpers';
 import {useWizardFormState} from './useWizardFormState';
+import {useStep1DraftSync} from '../../screens/Step1Screen/useStep1DraftSync';
 import {useRelationshipDraft} from './useRelationshipDraft';
 import {useCandidatePermission} from './useCandidatePermission';
 import {useWizardSubmit} from './useWizardSubmit';
@@ -82,6 +83,7 @@ const WizardContent = ({isMultipleRegistration}: WizardContentProps) => {
   }, []);
 
   const {
+    routeParams,
     isEditMode,
     editBaseline,
     userEdits,
@@ -107,14 +109,21 @@ const WizardContent = ({isMultipleRegistration}: WizardContentProps) => {
     goToStep,
   } = useWizardFormState();
 
+  // Here, so answers from every step are kept, not only the first one's.
+  useStep1DraftSync({
+    values: formValues,
+    onChangeMany: updateFormValues,
+    isEnabled: !isEditMode,
+    resetKey: routeParams?.resetToken,
+  });
+
   const {
     relationshipDraft,
     setRelationshipDraft,
     isPartnerSearchFocused,
     setIsPartnerSearchFocused,
     isRelationshipModalOpen,
-    partnerProfileByName,
-    checkPartnerOutsideApp,
+    typePartnerName,
     openRelationshipModal,
     closeRelationshipModal,
     saveRelationshipDraft,
@@ -146,8 +155,6 @@ const WizardContent = ({isMultipleRegistration}: WizardContentProps) => {
     isMultipleRegistration,
     needsCandidatePermission,
     hasCandidatePermission,
-    partnerProfileByName,
-    checkPartnerOutsideApp,
     resolveEditProfileIdForSave,
     isSubmitting,
     setIsSubmitting,
@@ -225,7 +232,9 @@ const WizardContent = ({isMultipleRegistration}: WizardContentProps) => {
         headerAction={exitAction}
         isRestoring={shouldRestoreToAvailable}
         isEditMode={isEditMode}
-        canCheckDuplicates={sessionRole === 'admin' || sessionRole === 'matchmaker'}
+        canCheckDuplicates={
+          sessionRole === 'admin' || sessionRole === 'matchmaker'
+        }
       />
     ) : null;
   };
@@ -296,8 +305,7 @@ const WizardContent = ({isMultipleRegistration}: WizardContentProps) => {
           matchmakerOptions={matchmakerOptions}
           isPartnerSearchFocused={isPartnerSearchFocused}
           setIsPartnerSearchFocused={setIsPartnerSearchFocused}
-          partnerProfileByName={partnerProfileByName}
-          checkPartnerOutsideApp={checkPartnerOutsideApp}
+          typePartnerName={typePartnerName}
           filteredPartnerSuggestions={filteredPartnerSuggestions}
           selectPartner={selectPartner}
           saveRelationshipDraft={saveRelationshipDraft}
@@ -312,9 +320,9 @@ const WizardContent = ({isMultipleRegistration}: WizardContentProps) => {
               styles.permissionConsent,
               isRTL ? styles.rowReverse : styles.row,
             ]}>
-            <View>
+            <View style={styles.permissionCheckbox}>
               {hasCandidatePermission ? (
-                <CheckIcon color={Colors.goldDark} size={20} />
+                <CheckIcon color={Colors.goldDark} size={18} />
               ) : null}
             </View>
             <CustomText

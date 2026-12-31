@@ -14,6 +14,9 @@ export const hasMeetingToday = (
 ) => {
   const todayKey = getMeetingDayKey(now.toISOString());
   const userPhone = normalizePhone(user.phone);
+  const byId = new Map(
+    profiles.map(profile => [String(profile._id || profile.id || ''), profile]),
+  );
 
   return profiles.some(profile => {
     if (profile.meetingStatus !== 'busy' || !profile.meetingDate) {
@@ -21,6 +24,18 @@ export const hasMeetingToday = (
     }
 
     if (getMeetingDayKey(String(profile.meetingDate)) !== todayKey) {
+      return false;
+    }
+
+    // As in the calendar: a link the partner no longer returns is out of date.
+    const partner = byId.get(String(profile.partnerProfileId || ''));
+
+    if (
+      profile.partnerProfileId &&
+      partner &&
+      String(partner.partnerProfileId || '') !==
+        String(profile._id || profile.id || '')
+    ) {
       return false;
     }
 

@@ -15,7 +15,7 @@ const finishLogin = async (
 };
 
 export async function loginWithPassword(phone: string, password: string) {
-  if (isE2EMatchmaker(phone, password)) {
+  if (__DEV__ && isE2EMatchmaker(phone, password)) {
     const user: LoginResponse['user'] = {
       id: 'e2e-matchmaker',
       fullName: 'E2E Matchmaker',

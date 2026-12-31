@@ -4,7 +4,7 @@ const {signProfileImages} = require('../../services/profileImages');
 // Builds the response shape for profiles. Callers must have checked that the
 // requester may see these profiles. Only then are read links for their photos
 // created: the links are short-lived and are never stored.
-async function enrichProfilesWithMatcher(profiles) {
+async function enrichProfilesWithMatcher(profiles, viewerRole) {
   const list = Array.isArray(profiles) ? profiles : [profiles];
 
   const matchmakerIds = Array.from(
@@ -34,21 +34,27 @@ async function enrichProfilesWithMatcher(profiles) {
         typeof profile.toJSON === 'function' ? profile.toJSON() : profile;
       const images = await signProfileImages(profileData.images);
 
+      const result = {...profileData, images};
+      const staff = viewerRole === 'admin' || viewerRole === 'matchmaker';
+      if (!staff) {
+        delete result.matcherPhone;
+        delete result.matchmakerPhone;
+      }
+
       if (!matchmakerIds.length) {
-        return {...profileData, images};
+        return result;
       }
 
       const matchmaker = usersById.get(String(profileData.assignedMatchmaker || ''));
 
       return {
-        ...profileData,
+        ...result,
         matcherName: profileData.matcherName || matchmaker?.fullName || '',
         // The number is read from the assigned matchmaker's account, so a
         // changed number or assignment shows at once. The stored copy is used
         // only when that account has none.
-        matcherPhone: matchmaker?.phone || profileData.matcherPhone || '',
+        ...(staff ? {matcherPhone: matchmaker?.phone || profileData.matcherPhone || ''} : {}),
         matcherMail: profileData.matcherMail || matchmaker?.email || '',
-        images,
       };
     }),
   );

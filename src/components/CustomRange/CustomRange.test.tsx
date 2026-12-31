@@ -144,4 +144,16 @@ describe('CustomRange', () => {
     await fireEvent.changeText(maxInput, '9');
     expect(onChange).toHaveBeenCalledWith([2, 9]);
   });
+
+  it('returns to the full range once the value is emptied', async () => {
+    const range = {minRange: 0, maxRange: 10, step: 1, text: 'range'};
+    const {rerender} = await render(<CustomRange {...range} value={[2, 8]} />);
+
+    await rerender(<CustomRange {...range} />);
+
+    expect(getAllByType(TextInput).map(input => input.props.value)).toEqual([
+      '0',
+      '10',
+    ]);
+  });
 });

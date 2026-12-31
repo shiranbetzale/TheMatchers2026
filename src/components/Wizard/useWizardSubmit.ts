@@ -16,7 +16,6 @@ import {
   buildEditPayload,
   buildProfilePayload,
   EditBaseline,
-  normalizeName,
   UserEdits,
 } from './Wizard.helpers';
 
@@ -34,11 +33,6 @@ type UseWizardSubmitArgs = {
   // permission must be confirmed before the card is saved.
   needsCandidatePermission: boolean;
   hasCandidatePermission: boolean;
-  partnerProfileByName: Record<string, string>;
-  checkPartnerOutsideApp: (
-    relationshipStatus: string,
-    partnerName: string,
-  ) => boolean;
   resolveEditProfileIdForSave: () => Promise<string>;
   isSubmitting: boolean;
   setIsSubmitting: (value: boolean) => void;
@@ -56,8 +50,6 @@ export const useWizardSubmit = ({
   isMultipleRegistration,
   needsCandidatePermission,
   hasCandidatePermission,
-  partnerProfileByName,
-  checkPartnerOutsideApp,
   resolveEditProfileIdForSave,
   isSubmitting,
   setIsSubmitting,
@@ -94,12 +86,12 @@ export const useWizardSubmit = ({
     }
 
     if (needsCandidatePermission && !hasCandidatePermission) {
-      setSubmitErrorKey('candidatePermissionRequired');
       showMessage({type: 'error', message: t('candidatePermissionRequired')});
       return;
     }
 
     setIsSubmitting(true);
+    setSubmitErrorKey(null);
 
     try {
       const currentRelationshipStatus =
@@ -111,34 +103,34 @@ export const useWizardSubmit = ({
       const currentPartnerName = String(formValues.partnerName || '').trim();
 
       if (isEditMode && currentRelationshipStatus && !currentPartnerName) {
-        setSubmitErrorKey('partnerRequired');
         showMessage({type: 'error', message: t('partnerRequired')});
         return;
       }
 
       // The whole form, used to check that the card has a name and a phone.
       const form = buildProfilePayload(formValues);
+      if (shouldRestoreToAvailable && !form.maritalStatus) {
+        showMessage({type: 'error', message: t('restoreStatusRequired')});
+        setWizardStep(1);
+        return;
+      }
 
       const targetProfileId = isEditMode
         ? await resolveEditProfileIdForSave()
         : '';
 
       if (isEditMode && (!targetProfileId || !editBaseline)) {
-        setSubmitErrorKey('profileNotFoundForUpdate');
         showMessage({type: 'error', message: t('profileNotFoundForUpdate')});
         return;
       }
 
-      const payloadFullName = String(
-        form.fullName || form.name || '',
-      ).trim();
+      const payloadFullName = String(form.fullName || form.name || '').trim();
       const payloadPhone = String(form.phone || '').trim();
 
       if (!payloadFullName || !payloadPhone) {
         const messageKey = !payloadFullName
           ? 'candidateNameRequired'
           : 'candidatePhoneRequired';
-        setSubmitErrorKey(messageKey);
         showMessage({type: 'error', message: t(messageKey)});
         setWizardStep(1);
         return;
@@ -163,31 +155,26 @@ export const useWizardSubmit = ({
         } catch (uploadError) {
           const messageKey = getImageUploadErrorKey(uploadError);
 
-          setSubmitErrorKey(messageKey);
           showMessage({type: 'error', message: t(messageKey)});
           setWizardStep(3);
           return;
         }
       }
 
-      // Partner details are resolved only when the relationship was changed.
+      // Keep the partner ID chosen in the form, even if another card has
+      // the same name. Explicitly clear a removed relationship over JSON.
       if (
         isEditMode &&
-        currentRelationshipStatus &&
-        'relationshipStatus' in payload
+        'relationshipStatus' in payload &&
+        !currentRelationshipStatus
       ) {
-        const matchedPartnerProfileId =
-          partnerProfileByName[normalizeName(currentPartnerName)] || '';
-
-        payload.partnerProfileId = matchedPartnerProfileId || undefined;
-        payload.partnerOutsideApp = checkPartnerOutsideApp(
-          currentRelationshipStatus,
-          currentPartnerName,
-        );
+        payload.relationshipStatus = '';
+        payload.partnerProfileId = '';
       }
 
       if (isEditMode && shouldRestoreToAvailable) {
         payload.status = 'active';
+        payload.maritalStatus = form.maritalStatus;
         payload.relationshipStatus = '';
         payload.archivedReason = '';
         payload.partnerName = '';
@@ -264,7 +251,6 @@ export const useWizardSubmit = ({
       // account can continue after signing in again.
       if (status === 401 || errorCode === 'matchmaker_link_required') {
         await endSession();
-        setSubmitErrorKey('sessionReauthRequired');
         showMessage({type: 'error', message: t('sessionReauthRequired')});
         navigation.dispatch(
           CommonActions.reset({index: 0, routes: [{name: 'Login'}]}),
@@ -274,26 +260,35 @@ export const useWizardSubmit = ({
 
       // Temporary server or storage failure: the session and the draft stay.
       if (status === 503) {
-        setSubmitErrorKey('temporarilyUnavailable');
         showMessage({type: 'error', message: t('temporarilyUnavailable')});
         return;
       }
 
       if (errorCode === 'partner_sync_required') {
-        setSubmitErrorKey('partnerSyncRequired');
         showMessage({type: 'error', message: t('partnerSyncRequired')});
         return;
       }
 
       if (errorCode === 'partner_forbidden') {
-        setSubmitErrorKey('partnerForbidden');
         showMessage({type: 'error', message: t('partnerForbidden')});
         return;
       }
 
       if (status === 409) {
-        setSubmitErrorKey('candidateAlreadyExists');
-        showMessage({type: 'error', message: t('candidateAlreadyExists')});
+        const conflicts: Record<string, string> = {
+          candidate_already_exists: 'candidateAlreadyExists',
+          duplicate: 'candidateAlreadyExists',
+          partner_already_linked: 'partnerAlreadyLinked',
+          profile_changed: 'profileChanged',
+        };
+        const key = conflicts[errorCode || ''] || 'saveChangesError';
+        showMessage({type: 'error', message: t(key)});
+        return;
+      }
+
+      if (errorCode === 'restore_status_required') {
+        showMessage({type: 'error', message: t('restoreStatusRequired')});
+        setWizardStep(1);
         return;
       }
 
@@ -301,33 +296,32 @@ export const useWizardSubmit = ({
         const messageKey =
           axiosError.response?.data?.error === 'candidate_permission_required'
             ? 'candidatePermissionRequired'
-            : errorField === 'fullName'
-              ? 'candidateNameRequired'
-              : errorField === 'phone'
-                ? 'candidatePhoneRequired'
-                : 'errorRequiredFields';
-        setSubmitErrorKey(messageKey);
+            : errorField === 'partnerName'
+              ? 'partnerRequired'
+              : errorField === 'fullName'
+                ? 'candidateNameRequired'
+                : errorField === 'phone'
+                  ? 'candidatePhoneRequired'
+                  : 'errorRequiredFields';
         showMessage({type: 'error', message: t(messageKey)});
         setWizardStep(1);
         return;
       }
 
       if (axiosError.response?.status === 403) {
-        setSubmitErrorKey('errorProfileCreateDenied');
         showMessage({type: 'error', message: t('errorProfileCreateDenied')});
         return;
       }
 
       if (isEditMode && axiosError.response?.status === 404) {
-        setSubmitErrorKey('profileNotFoundForUpdate');
         showMessage({type: 'error', message: t('profileNotFoundForUpdate')});
         return;
       }
 
       const messageKey = isEditMode ? 'saveChangesError' : 'errorServer';
       // A 5xx message is server-side detail: the app shows its own text.
-      const shownServerMessage = (status ?? 0) >= 500 ? undefined : serverMessage;
-      setSubmitErrorKey(messageKey);
+      const shownServerMessage =
+        (status ?? 0) >= 500 ? undefined : serverMessage;
       showMessage({
         type: 'error',
         message: shownServerMessage || t(messageKey),

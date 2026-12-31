@@ -13,10 +13,19 @@ jest.mock('../../services/api', () => ({
 }));
 
 jest.mock('../../services/session', () => ({
-  getSessionUser: jest.fn(async () => ({id: 'mm-1', role: 'matchmaker', phone: ''})),
+  getSessionUser: jest.fn(async () => ({
+    id: 'mm-1',
+    role: 'matchmaker',
+    phone: '',
+  })),
 }));
 
-const navigation = {navigate: jest.fn(), toggleDrawer: jest.fn()} as any;
+const navigation = {
+  navigate: jest.fn(),
+  toggleDrawer: jest.fn(),
+  isFocused: () => true,
+  addListener: () => jest.fn(),
+} as any;
 
 // DrawerHeader only uses navigation and route; the rest of DrawerHeaderProps is not needed here.
 const headerProps = (routeName: string) =>

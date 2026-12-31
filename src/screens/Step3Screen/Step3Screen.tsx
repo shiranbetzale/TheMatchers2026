@@ -9,6 +9,14 @@ import {styles} from './Step3Screen.style';
 // empty string) so the payload keeps it and an earlier choice is cleared.
 const NO_SELECTION = -1;
 
+const defaultImageIndex = (count: number, index: number) => {
+  if (count === 1) {
+    return 0;
+  }
+
+  return index >= 0 && index < count ? index : NO_SELECTION;
+};
+
 const parseImages = (value?: string): UploadedPicture[] => {
   if (!value) {
     return [];
@@ -42,10 +50,7 @@ const Step3Screen = (props: WizardStepComponentProps) => {
   const {values, onChangeMany, headerAction} = props;
   const images = parseImages(values.images);
   const storedIndex = Number.parseInt(String(values.mainImageIndex ?? ''), 10);
-  const selectedIndex =
-    Number.isInteger(storedIndex) && storedIndex < images.length
-      ? storedIndex
-      : NO_SELECTION;
+  const selectedIndex = defaultImageIndex(images.length, storedIndex);
 
   return (
     <View style={styles.container}>
@@ -65,7 +70,7 @@ const Step3Screen = (props: WizardStepComponentProps) => {
 
           onChangeMany({
             images: JSON.stringify(nextImages),
-            mainImageIndex: String(nextIndex),
+            mainImageIndex: String(defaultImageIndex(nextImages.length, nextIndex)),
           });
         }}
       />

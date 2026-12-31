@@ -18,6 +18,15 @@ export default StyleSheet.create({
     borderColor: Colors.premiumLine,
     backgroundColor: Colors.white,
   },
+  permissionCheckbox: {
+    width: 22,
+    height: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderRadius: 5,
+    borderColor: Colors.goldDark,
+  },
   permissionConsentText: {
     ...FontsStyle.text,
     flex: 1,

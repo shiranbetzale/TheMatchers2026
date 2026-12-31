@@ -2,6 +2,7 @@ import {MatchCardType} from '../../components/MatchCard/MatchCard.type';
 import api from '../../services/api';
 import {normalizeMeetingTime} from '../../utils/generalFunction';
 import {isMeetingDateTimeInPast} from './MatchCardsScreen.helpers';
+import {getMeetingErrorKey} from './meetingErrorKey';
 
 type ShowMessage = (payload: {type: 'error' | 'success'; message: string}) => void;
 type Translate = (key: string) => string;
@@ -130,15 +131,7 @@ export const saveMeetingToServer = async (
     return true;
   } catch (error) {
     console.warn('Failed to save meeting', error);
-    const status = (error as any)?.response?.status;
-    const messageKey =
-      status === 403
-        ? 'errorProfileAccessDenied'
-        : status === 404
-          ? 'profileNotFoundForUpdate'
-          : status === 409
-            ? 'activeMeetingExists'
-            : 'errorServer';
+    const messageKey = getMeetingErrorKey(error);
 
     showMessage({type: 'error', message: t(messageKey)});
     return false;

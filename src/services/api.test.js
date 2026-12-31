@@ -141,4 +141,18 @@ describe('api service', () => {
       timeout: 60000,
     });
   });
+
+  test('a successful card write is announced; reads and failures are not', async () => {
+    const {onProfilesChanged} = require('./profileChanges');
+    const listener = jest.fn();
+    const stop = onProfilesChanged(listener);
+
+    responseFulfilled({config: {method: 'get', url: '/api/profiles'}});
+    await responseRejected({config: {method: 'put', url: '/api/profiles/p1'}}).catch(() => {});
+    expect(listener).not.toHaveBeenCalled();
+
+    responseFulfilled({config: {method: 'put', url: '/api/profiles/p1'}});
+    expect(listener).toHaveBeenCalledTimes(1);
+    stop();
+  });
 });

@@ -29,6 +29,9 @@ export const mapProfileToCard = (profile: BackendProfile): MatchCardType => {
     age: parsePositiveNumber(profile.age),
     height: height ? String(height) : '',
     status: getProfileCardStatus(profile),
+    ...(profile.archivedReason === 'pending_status'
+      ? {pendingStatusUpdate: true}
+      : {}),
     maritalStatus:
       normalizeProfileStatus(profile.maritalStatus) ||
       normalizeProfileStatus(profile.familyStatus) ||

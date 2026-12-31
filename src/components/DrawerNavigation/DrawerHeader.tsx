@@ -11,6 +11,7 @@ const DrawerHeader = ({navigation, route}: DrawerHeaderProps) => (
     headerAction={
       <CalendarHeaderButton
         routeName={route.name}
+        navigation={navigation}
         onPress={() => navigation.navigate('MeetingCalendarScreen')}
       />
     }

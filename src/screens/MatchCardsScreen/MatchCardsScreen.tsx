@@ -23,6 +23,7 @@ import {styles} from './MatchCardsScreen.style';
 import {mapProfileToCard} from '../../utils/generalFunction';
 import MeetingManagementModal from './MeetingManagementModal';
 import {DEFAULT_CURRENT_CARD} from './MatchCardsScreen.helpers';
+import {MIN_VISIBLE_MATCH_SCORE} from '../../utils/matchScoring';
 import {useMatchesData} from './useMatchesData';
 
 type NavigationProp = StackNavigationProp<RootStackParamList>;
@@ -61,7 +62,7 @@ const MatchCardsScreen = () => {
 
   const {
     matchArray,
-    hasLoadedMatches,
+    loadState,
     allProfiles,
     matchmakerOptions,
     partnerOptions,
@@ -224,7 +225,11 @@ const MatchCardsScreen = () => {
             style={[styles.aiScoreBar, isRTL ? styles.rowReverse : styles.row]}>
             <View style={styles.aiScoreBadge}>
               <CustomText
-                text={`${matchItem.aiMatchScore || 1}%`}
+                text={
+                  matchItem.aiMatchScore == null
+                    ? '—'
+                    : `${matchItem.aiMatchScore}%`
+                }
                 customStyle={styles.aiScoreValue}
               />
               <CustomText text="aiMatch" customStyle={styles.aiScoreLabel} />
@@ -236,7 +241,11 @@ const MatchCardsScreen = () => {
                 isRTL ? styles.alignEnd : styles.alignStart,
               ]}>
               <CustomText
-                text="aiMatchRecommended"
+                text={
+                  (matchItem.aiMatchScore ?? 0) >= MIN_VISIBLE_MATCH_SCORE
+                    ? 'aiMatchRecommended'
+                    : 'aiMatchPartial'
+                }
                 customStyle={[
                   styles.aiReasonsTitle,
                   isRTL ? styles.textRight : styles.textLeft,
@@ -271,14 +280,14 @@ const MatchCardsScreen = () => {
           />
         </CustomButton>
       ))}
-      {hasLoadedMatches && matchArray.length === 0 && (
+      {loadState !== 'loading' && matchArray.length === 0 && (
         <View
           style={[
             styles.sectionHeader,
             isRTL ? styles.alignEnd : styles.alignStart,
           ]}>
           <CustomText
-            text="noMatchesCurrently"
+            text={loadState === 'error' ? 'matchesLoadError' : 'noMatchesCurrently'}
             customStyle={[
               styles.subtitle,
               isRTL ? styles.textRight : styles.textLeft,

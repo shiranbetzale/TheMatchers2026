@@ -29,12 +29,10 @@ describe('CustomRadioButton', () => {
         onSelect={() => {}}
       />,
     );
-    expect(
-      getByLabelText('male').props.accessibilityState.checked,
-    ).toBe(true);
-    expect(
-      getByLabelText('female').props.accessibilityState.checked,
-    ).toBe(false);
+    expect(getByLabelText('male').props.accessibilityState.checked).toBe(true);
+    expect(getByLabelText('female').props.accessibilityState.checked).toBe(
+      false,
+    );
   });
 
   it('selects the option matching the value prop', async () => {
@@ -46,9 +44,9 @@ describe('CustomRadioButton', () => {
         onSelect={() => {}}
       />,
     );
-    expect(
-      getByLabelText('female').props.accessibilityState.checked,
-    ).toBe(true);
+    expect(getByLabelText('female').props.accessibilityState.checked).toBe(
+      true,
+    );
   });
 
   it('calls onSelect with the pressed option', async () => {
@@ -76,8 +74,34 @@ describe('CustomRadioButton', () => {
     );
     await fireEvent.press(getByLabelText('female'));
     expect(onSelect).not.toHaveBeenCalled();
-    expect(
-      getByLabelText('female').props.accessibilityState.checked,
-    ).toBe(false);
+    expect(getByLabelText('female').props.accessibilityState.checked).toBe(
+      false,
+    );
+  });
+
+  it('selects nothing for a saved card without a value', async () => {
+    const {getByLabelText, rerender} = await render(
+      <CustomRadioButton
+        radiosArray={radiosArray}
+        text="gender"
+        value="female"
+        onSelect={() => {}}
+      />,
+    );
+
+    await rerender(
+      <CustomRadioButton
+        radiosArray={radiosArray}
+        text="gender"
+        value=""
+        onSelect={() => {}}
+      />,
+    );
+
+    ['male', 'female'].forEach(label =>
+      expect(getByLabelText(label).props.accessibilityState.checked).toBe(
+        false,
+      ),
+    );
   });
 });

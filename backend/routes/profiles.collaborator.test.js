@@ -150,11 +150,19 @@ describe('choosing the collaborating matchmaker', () => {
       partnerName: partner.fullName,
     });
 
-    const response = await put(assigned, mine, {relationshipStatus: ''});
+    const response = await put(assigned, mine, {
+      status: 'active',
+      maritalStatus: 'singleStatus',
+      relationshipStatus: '',
+    });
 
     expect(response.status).toBe(200);
     // Unpairing removes the caller from the other card. It never adds anyone.
-    expect((await reload(partner)).collaborationMatchmaker).toBe('');
+    expect(await reload(partner)).toMatchObject({
+      collaborationMatchmaker: '',
+      status: 'archived',
+      archivedReason: 'pending_status',
+    });
   });
 });
 
@@ -186,7 +194,7 @@ describe('archiving and restoring', () => {
     const actor = who === 'admin' ? admin : assigned;
 
     expect((await call(actor, 'post', `${mine.id}/archive`, {})).status).toBe(200);
-    expect((await call(actor, 'patch', `${mine.id}/unarchive`)).status).toBe(200);
+    expect((await call(actor, 'patch', `${mine.id}/unarchive`, {maritalStatus: 'singleStatus'})).status).toBe(200);
   });
 
   test.each([{status: 'archived'}, {archivedReason: 'other'}])(

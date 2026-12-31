@@ -1,11 +1,12 @@
 import {withApplicablePreferences} from '../MatchFormFields/applicablePreferences';
+import {educationSelections} from '../education';
 import {isChildrenCountApplicable} from '../MatchFormFields/childrenCount';
 import {getMaritalStatusId} from '../maritalStatus';
-import {STATUS_MAP, HASHKAFA_MAP, ZEREM_MAP, AREA_MAP} from './maps';
+import {STATUS_MAP, HASHKAFA_MAP, ZEREM_MAP, AREA_MAP, optionIds} from './maps';
 import {
   normalizeId,
   normalizeHeight,
-  normalizeCity,
+  sameCity,
   isTrueValue,
   parseRange,
   parseJsonArray,
@@ -22,6 +23,13 @@ import {
   getCityArea,
   isBaalTeshuva,
 } from './scoreHelpers';
+
+const whatWorksIds = optionIds('matchWhatWorks');
+const educationIds = optionIds('matchEducation');
+const bodyStructureIds = optionIds('matchBodyStructure');
+const typeOfPhoneIds = optionIds('matchTypeOfPhone');
+const beardTypeIds = optionIds('matchBeardType');
+const clothesIds = optionIds('matchClothes');
 
 export const scoreOneWay = (candidate: any, target: any) => {
   const source: any = withApplicablePreferences(candidate);
@@ -62,6 +70,7 @@ export const scoreOneWay = (candidate: any, target: any) => {
   if (
     (targetStatus === '4' || targetStatus === '5') &&
     childrenRange &&
+    String(target.countOfChildren ?? '').trim() !== '' &&
     Number.isFinite(targetChildren) &&
     targetChildren >= childrenRange[0] &&
     targetChildren <= childrenRange[1]
@@ -109,7 +118,7 @@ export const scoreOneWay = (candidate: any, target: any) => {
 
   if (
     isTrueValue(target.isStayInCurrentLocation) &&
-    normalizeCity(source.city) === normalizeCity(target.city)
+    sameCity(source.city, target.city)
   ) {
     addScore(result, 4, 'matchReasonStayInArea');
   }
@@ -120,20 +129,24 @@ export const scoreOneWay = (candidate: any, target: any) => {
     target.whatWorks,
     8,
     'matchReasonOccupation',
+    whatWorksIds,
   );
-  scoreCheckbox(
-    result,
-    parseJsonArray(source.matchEducation),
-    target.education,
-    7,
-    'matchReasonEducation',
-  );
+  const preferredEducation = educationSelections(
+    'matchEducation',
+    source.matchEducation,
+  ).map(item => normalizeId(item, educationIds));
+  const educationMatches = educationSelections('education', target.education)
+    .some(item => preferredEducation.includes(normalizeId(item, educationIds)));
+  if (educationMatches) {
+    addScore(result, 7, 'matchReasonEducation');
+  }
   scoreCheckbox(
     result,
     parseJsonArray(source.matchBodyStructure),
     target.bodyStructure,
     6,
     'matchReasonBodyType',
+    bodyStructureIds,
   );
   scoreCheckbox(
     result,
@@ -141,6 +154,7 @@ export const scoreOneWay = (candidate: any, target: any) => {
     target.typeOfPhone,
     4,
     'matchReasonPhoneType',
+    typeOfPhoneIds,
   );
 
   if (['3', 'noMatter'].includes(normalizeId(source.matchSkinColor))) {
@@ -161,6 +175,7 @@ export const scoreOneWay = (candidate: any, target: any) => {
     target.beardType,
     4,
     'matchReasonBeard',
+    beardTypeIds,
   );
   scoreCheckbox(
     result,
@@ -168,6 +183,7 @@ export const scoreOneWay = (candidate: any, target: any) => {
     target.clothes,
     4,
     'matchReasonClothes',
+    clothesIds,
   );
 
   scoreOpenPreference(

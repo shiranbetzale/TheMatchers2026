@@ -24,8 +24,6 @@ type WizardRouteParams = RouteProp<RootStackParamList, 'Wizard'>['params'];
 
 type UseWizardProfileSyncArgs = {
   routeParams: WizardRouteParams;
-  // The signed-in account's phone, empty until it has loaded.
-  accountPhone: string;
   isEditMode: boolean;
   shouldRestoreToAvailable: boolean;
   routeEditProfileId: string;
@@ -42,7 +40,6 @@ type UseWizardProfileSyncArgs = {
 
 export const useWizardProfileSync = ({
   routeParams,
-  accountPhone,
   isEditMode,
   shouldRestoreToAvailable,
   routeEditProfileId,
@@ -64,18 +61,7 @@ export const useWizardProfileSync = ({
     setWizardStep(1);
     setSubmitErrorKey(null);
     setFieldErrors({});
-    setFormValues({
-      ...getNewCandidateDefaultValues(),
-      // The account phone prefills a new candidate; Step 1 does the same on
-      // first open once the saved draft has loaded.
-      ...(accountPhone ? {phone: accountPhone} : {}),
-      ...(routeParams?.candidatePhone
-        ? {phone: routeParams.candidatePhone}
-        : {}),
-      ...(routeParams?.matchmakerPhone
-        ? {matcherPhone: routeParams.matchmakerPhone}
-        : {}),
-    });
+    setFormValues(getNewCandidateDefaultValues());
   }, [isEditMode, routeParams?.resetToken]);
 
   useEffect(() => {
@@ -124,8 +110,10 @@ export const useWizardProfileSync = ({
             ? clearRelationshipValues(getWizardValuesFromProfile(profile))
             : getWizardValuesFromProfile(profile)),
         };
+        // Restoration clears the status deliberately. It still needs a choice.
+        const missing = getLegacyEmptyFields(getAllWizardFields(), loadedValues);
         loadedValues[LEGACY_EMPTY_KEY] = JSON.stringify(
-          getLegacyEmptyFields(getAllWizardFields(), loadedValues),
+          shouldRestoreToAvailable ? missing.filter(id => id !== 'status') : missing,
         );
         onEditBaseline({values: loadedValues});
         setFormValues(loadedValues);

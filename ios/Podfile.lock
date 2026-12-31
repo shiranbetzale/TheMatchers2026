@@ -2924,7 +2924,7 @@ SPEC CHECKSUMS:
   GoogleDataTransport: aae35b7ea0c09004c3797d53c8c41f66f219d6a7
   GoogleUtilities: 766ace00c6b10d8148408f329d10c4f051931850
   GTMSessionFetcher: 127211aeec0b1e904fc49f4f6f895dcc535b0ecf
-  hermes-engine: a48140251aa725b59ae35393a275422e30f634b2
+  hermes-engine: 87d5b8b4f4ac2edf7698c20265e5fdd7a57ca7f4
   nanopb: fad817b59e0457d11a5dfbde799381cd727c1275
   PromisesObjC: 752c3227f599e3467650e47ea36f433eeb10c273
   PromisesSwift: 217dea0fd5d2ad65222a109c48698add13cc1c5b
@@ -2936,7 +2936,7 @@ SPEC CHECKSUMS:
   React: e2dc35338068bbd299c66f043ae0d7f25de8499e
   React-callinvoker: 28b25d21b124c26cebaea713ba7d801b9351dc48
   React-Core: 02ed7d2ffb70437bdf2aba074a13078a7b0b9ff0
-  React-Core-prebuilt: f6343d62aba9be15b6056ce8a40ecfd4691b9b57
+  React-Core-prebuilt: 43fda6473c0d0bf8fd14a4d0c8c0b5d1675f6fce
   React-CoreModules: b3a5a42dadcde3b5d47b325bd912eb2ced89e146
   React-cxxreact: fe8f88dda044e5905e99a00f41b7a874c3908716
   React-debug: 9af1e96a6069c996e3d9f1e493603e74bc9f1593
@@ -3002,7 +3002,7 @@ SPEC CHECKSUMS:
   ReactAppDependencyProvider: 25c9c516839be2c5e3d3344f95dc7da5f7e63fc2
   ReactCodegen: 80ae80da22a485f8c6da186aafe206d72d6f4877
   ReactCommon: 7dfc3250793bf36cf221096ff59e1179e13eef7f
-  ReactNativeDependencies: 2f89c2a7b3652e6c592e2fc1715b0870b1aab665
+  ReactNativeDependencies: 7e1e3f5c58454181fbb84095c3dbb3669c446ae8
   RecaptchaInterop: 11e0b637842dfb48308d242afc3f448062325aba
   RNBootSplash: 35737b991b457c29bc815937c53fab65ec58d4d8
   RNCCheckbox: 33b44487ca8008394ce658cc32b26eab04f426ef

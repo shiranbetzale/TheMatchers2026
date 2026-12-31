@@ -37,7 +37,7 @@ function ownerRoute(router) {
         profile.ownerUserId = ownerUserId;
         await profile.save();
 
-        const [enrichedProfile] = await enrichProfilesWithMatcher(profile);
+        const [enrichedProfile] = await enrichProfilesWithMatcher(profile, req.user.role);
 
         return res.json({profile: enrichedProfile});
       } catch (error) {

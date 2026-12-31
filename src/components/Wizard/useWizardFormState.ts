@@ -12,7 +12,6 @@ import {
   normalizeWizardFieldValue,
 } from '../../utils/formCompletion';
 import {RootStackParamList} from '../MainStackNavigation/MainStackNavigation.type';
-import {getSessionUser} from '../../services/session';
 import {Option} from '../../utils/FormFields.type';
 import {WizardFormValues, WizardStep} from './Wizard.type';
 import {
@@ -57,18 +56,17 @@ export const useWizardFormState = () => {
   }, []);
   const [wizardStep, setWizardStep] = useState<number>(1);
   const [submitErrorKey, setSubmitErrorKey] = useState<string | null>(null);
-  const [formValues, setFormValues] = useState<WizardFormValues>(() => ({
-    ...(isEditMode ? getInitialEditValues() : getNewCandidateDefaultValues()),
-    ...(routeParams?.restoreToAvailable
-      ? clearRelationshipValues(getWizardValuesFromCard(routeParams?.card))
-      : getWizardValuesFromCard(routeParams?.card)),
-    ...(routeParams?.candidatePhone ? {phone: routeParams.candidatePhone} : {}),
-    ...(routeParams?.matchmakerPhone
-      ? {matcherPhone: routeParams.matchmakerPhone}
-      : {}),
-  }));
-  // The signed-in account's phone, used to prefill a new candidate's phone.
-  const [accountPhone, setAccountPhone] = useState('');
+  const [formValues, setFormValues] = useState<WizardFormValues>(() => {
+    if (!isEditMode) {
+      return getNewCandidateDefaultValues();
+    }
+
+    const cardValues = getWizardValuesFromCard(routeParams?.card);
+    return {
+      ...getInitialEditValues(),
+      ...(shouldRestoreToAvailable ? clearRelationshipValues(cardValues) : cardValues),
+    };
+  });
   const [fieldErrors, setFieldErrors] = useState<WizardFormValues>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [profilesCache, setProfilesCache] = useState<any[]>([]);
@@ -77,34 +75,12 @@ export const useWizardFormState = () => {
   const currentStep =
     wizardSteps.find(step => step.id === wizardStep) ?? wizardSteps[0];
 
-  // Every candidate starts empty. The account phone is prefilled again, as for
-  // the first candidate, and the candidate may replace it.
   const resetForAnotherCandidate = () => {
     setWizardStep(1);
     setSubmitErrorKey(null);
     setFieldErrors({});
-    setFormValues({
-      ...getNewCandidateDefaultValues(),
-      ...(accountPhone ? {phone: accountPhone} : {}),
-      ...(routeParams?.matchmakerPhone
-        ? {matcherPhone: routeParams.matchmakerPhone}
-        : {}),
-    });
+    setFormValues(getNewCandidateDefaultValues());
   };
-
-  useEffect(() => {
-    let isMounted = true;
-
-    getSessionUser().then(sessionUser => {
-      if (isMounted) {
-        setAccountPhone(String(sessionUser?.phone || '').trim());
-      }
-    });
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
 
   useEffect(() => {
     setFieldErrors(validateWizardValues(formValues));
@@ -198,7 +174,6 @@ export const useWizardFormState = () => {
 
   useWizardProfileSync({
     routeParams,
-    accountPhone,
     isEditMode,
     shouldRestoreToAvailable,
     routeEditProfileId,

@@ -3,6 +3,7 @@ const {requireAuth} = require('../../middleware/auth');
 const {
   assertProfileAccess,
   assertCanLinkPartner,
+  assertPartnerNamed,
   assertCanEditPersonalFields,
   assertNoDuplicateCandidate,
   lockCandidate,
@@ -30,6 +31,8 @@ const {
 const {redactForLog} = require('../../services/logRedaction');
 const {enrichProfilesWithMatcher} = require('./enrichment');
 const {
+  PENDING_STATUS,
+  prepareRestore,
   resolvePartnerProfile,
   syncPartnerRelationship,
   syncPartnerMeeting,
@@ -211,6 +214,25 @@ function updateRoute(router) {
           assertNoArchiveChange(updates, profile);
         }
 
+        const pendingStatus = wasArchived && profile.archivedReason === PENDING_STATUS;
+        const restoring = wasArchived && updates.status === 'active' &&
+          !['engaged', 'married'].includes(updates.relationshipStatus);
+        if (restoring) {
+          prepareRestore(profile, context, updates.maritalStatus);
+          updates.relationshipStatus = '';
+          updates.archivedReason = '';
+          updates.partnerProfileId = '';
+          updates.partnerName = '';
+          updates.partnerOutsideApp = false;
+        } else if (pendingStatus) {
+          // Editing unrelated details must never publish a waiting card.
+          updates.status = 'archived';
+          updates.archivedReason = PENDING_STATUS;
+        } else if (wasArchived && ['engaged', 'married'].includes(previousRelationshipStatus) &&
+            'relationshipStatus' in updates && !['engaged', 'married'].includes(updates.relationshipStatus)) {
+          throw createAccessError('Restore with a current status', 'restore_status_required', 400);
+        }
+
         // Renaming a candidate or changing their phone must not create a second
         // copy of an existing candidate. Checked only when name or phone changes,
         // so an unrelated edit of an older record is not blocked.
@@ -250,7 +272,7 @@ function updateRoute(router) {
         ) {
           profile.status = 'archived';
           profile.archivedReason = relationshipStatus;
-        } else if (wasArchived && !mayAdminister) {
+        } else if (wasArchived && (!mayAdminister || (pendingStatus && !restoring))) {
           // Saving an archived card must not restore it.
           profile.status = 'archived';
         } else if (profile.status === 'archived') {
@@ -273,12 +295,28 @@ function updateRoute(router) {
         const wasRelated =
           previousRelationshipStatus === 'engaged' ||
           previousRelationshipStatus === 'married';
-        // An explicit empty partnerProfileId also ends the link: clearing only
-        // this side would leave the partner pointing at a profile that no
-        // longer names it.
+        // Clients may omit the id or send an empty id for an external
+        // partner. Both forms must release the previous link and keep the name.
+        const replacesWithExternal =
+          updates.partnerOutsideApp === true &&
+          !updates.partnerProfileId &&
+          Boolean(String(updates.partnerName || '').trim());
         const clearsPartnerLink =
+          !replacesWithExternal &&
           Object.prototype.hasOwnProperty.call(updates, 'partnerProfileId') &&
           !updates.partnerProfileId;
+        if (replacesWithExternal) {
+          profile.partnerProfileId = '';
+        }
+        // Checked when the relationship or the name is being written, so an
+        // older card without a name stays editable.
+        if (
+          relationshipStatus !== previousRelationshipStatus ||
+          'partnerName' in updates
+        ) {
+          assertPartnerNamed(profile);
+        }
+
         const endsPartnerLink =
           Boolean(previousPartnerId) &&
           (clearsPartnerLink ||
@@ -388,7 +426,7 @@ function updateRoute(router) {
           );
         }
 
-        const [enrichedProfile] = await enrichProfilesWithMatcher(profile);
+        const [enrichedProfile] = await enrichProfilesWithMatcher(profile, req.user.role);
 
         res.json({
           profile: enrichedProfile,

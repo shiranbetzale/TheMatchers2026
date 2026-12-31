@@ -26,20 +26,18 @@ const defaultValues = (): Values => getNewCandidateDefaultValues();
 const mountedHooks: Array<{unmount: () => void}> = [];
 
 const setup = async (initialValues: Values, isEnabled = true) => {
-  const onChange = jest.fn();
   const onChangeMany = jest.fn();
   const hook = await renderHook(
     (props: {values: Values}) =>
       useStep1DraftSync({
         values: props.values,
-        onChange,
         onChangeMany,
         isEnabled,
       }),
     {initialProps: {values: initialValues}},
   );
   mountedHooks.push(hook);
-  return {hook, onChange, onChangeMany};
+  return {hook, onChangeMany};
 };
 
 // Lets a test hold the draft load open and resolve it at a chosen moment. The
@@ -73,20 +71,29 @@ describe('useStep1DraftSync', () => {
     });
   });
 
-  it('prefills the candidate phone with the account phone for a new candidate', async () => {
-    const {onChange} = await setup(defaultValues());
+  it('starts with a blank phone even when the account has a number', async () => {
+    const {onChangeMany} = await setup(defaultValues());
 
-    await waitFor(() =>
-      expect(onChange).toHaveBeenCalledWith('phone', ACCOUNT_PHONE),
-    );
+    await waitFor(() => expect(saveCandidateWizardDraft).toHaveBeenCalled());
+    expect(onChangeMany).not.toHaveBeenCalled();
+    expect((saveCandidateWizardDraft as jest.Mock).mock.calls[0][0].phone).toBeFalsy();
   });
 
-  it('does not overwrite a candidate phone the user already typed', async () => {
-    const {onChange} = await setup({...defaultValues(), phone: '0509998877'});
+  it.each([
+    [undefined, ''],
+    ['1', ACCOUNT_PHONE],
+  ])('distinguishes legacy prefill from manual input (marker %s)', async (marker, phone) => {
+    (loadCandidateWizardDraft as jest.Mock).mockResolvedValueOnce({
+      firstName: 'שרה',
+      phone: ACCOUNT_PHONE,
+      matcherPhone: '0509999999',
+      draftManualPhone: marker,
+    });
+    const {onChangeMany} = await setup(defaultValues());
 
-    await waitFor(() => expect(getSessionUser).toHaveBeenCalled());
-    await waitFor(() => expect(saveCandidateWizardDraft).toHaveBeenCalled());
-    expect(onChange).not.toHaveBeenCalledWith('phone', ACCOUNT_PHONE);
+    await waitFor(() =>
+      expect(onChangeMany).toHaveBeenCalledWith({firstName: 'שרה', phone}),
+    );
   });
 
   it('restores the unfinished draft when the form only holds default values', async () => {
@@ -96,7 +103,7 @@ describe('useStep1DraftSync', () => {
       phone: '0509998877',
     });
 
-    const {onChangeMany, onChange} = await setup(defaultValues());
+    const {onChangeMany} = await setup(defaultValues());
 
     await waitFor(() =>
       expect(onChangeMany).toHaveBeenCalledWith({
@@ -105,7 +112,6 @@ describe('useStep1DraftSync', () => {
         phone: '0509998877',
       }),
     );
-    expect(onChange).not.toHaveBeenCalled();
   });
 
   it('does not treat the default gender as typed input', async () => {
@@ -120,7 +126,7 @@ describe('useStep1DraftSync', () => {
     await waitFor(() =>
       expect(onChangeMany).toHaveBeenCalledWith({
         fullName: 'טיוטה',
-        phone: ACCOUNT_PHONE,
+        phone: '',
       }),
     );
   });
@@ -193,17 +199,20 @@ describe('useStep1DraftSync', () => {
     );
   });
 
-  it('prefills the account phone when the candidate typed a name before the form loaded', async () => {
-    const {onChange} = await setup({...defaultValues(), fullName: 'הקלדתי'});
+  it('leaves the phone empty when a name was already typed', async () => {
+    const {onChangeMany} = await setup({...defaultValues(), fullName: 'הקלדתי'});
 
-    await waitFor(() =>
-      expect(onChange).toHaveBeenCalledWith('phone', ACCOUNT_PHONE),
-    );
+    await waitFor(() => expect(saveCandidateWizardDraft).toHaveBeenCalled());
+    expect(onChangeMany).not.toHaveBeenCalled();
     expect(loadCandidateWizardDraft).not.toHaveBeenCalled();
   });
 
   it('saves the account draft while a new candidate is being filled', async () => {
-    await setup({...defaultValues(), fullName: 'מועמד חדש', phone: ACCOUNT_PHONE});
+    await setup({
+      ...defaultValues(),
+      fullName: 'מועמד חדש',
+      phone: ACCOUNT_PHONE,
+    });
 
     await waitFor(() =>
       expect(saveCandidateWizardDraft).toHaveBeenCalledWith(
@@ -216,7 +225,7 @@ describe('useStep1DraftSync', () => {
   });
 
   it('never reads, fills or saves drafts while a saved candidate is edited', async () => {
-    const {onChange, onChangeMany} = await setup(
+    const {onChangeMany} = await setup(
       {fullName: 'נערך', phone: '0501000000'},
       false,
     );
@@ -225,7 +234,6 @@ describe('useStep1DraftSync', () => {
 
     expect(loadCandidateWizardDraft).not.toHaveBeenCalled();
     expect(saveCandidateWizardDraft).not.toHaveBeenCalled();
-    expect(onChange).not.toHaveBeenCalled();
     expect(onChangeMany).not.toHaveBeenCalled();
   });
 });
@@ -251,6 +259,17 @@ describe('ranges in a restored draft', () => {
     return onChangeMany.mock.calls[0][0];
   };
 
+  it('restores the merged education checkbox in both steps', async () => {
+    const restored = await restore({
+      education: '["6","3"]',
+      matchEducation: '["5"]',
+      draftRangesChosen: '1',
+    });
+
+    expect(restored.education).toBe('["3"]');
+    expect(restored.matchEducation).toBe('["3"]');
+  });
+
   it('drops a suggested range an earlier version wrote, and keeps others', async () => {
     const restored = await restore(draft);
 
@@ -264,5 +283,44 @@ describe('ranges in a restored draft', () => {
     expect(restored.matchRangeAges).toBe('[22,32]');
     expect(restored).not.toHaveProperty('draftRangesChosen');
   });
-});
 
+  it('restores the draft again when the form is started over', async () => {
+    const onChangeMany = jest.fn();
+    const hook = await renderHook(
+      (props: {values: Values; resetKey: number}) =>
+        useStep1DraftSync({
+          values: props.values,
+          onChangeMany,
+          isEnabled: true,
+          resetKey: props.resetKey,
+        }),
+      {initialProps: {values: defaultValues(), resetKey: 1}},
+    );
+    mountedHooks.push(hook);
+
+    const typed = {...defaultValues(), firstName: 'טיוטה'};
+    await hook.rerender({values: typed, resetKey: 1});
+    await waitFor(() =>
+      expect(saveCandidateWizardDraft).toHaveBeenLastCalledWith(
+        expect.objectContaining({firstName: 'טיוטה'}),
+      ),
+    );
+
+    (loadCandidateWizardDraft as jest.Mock).mockResolvedValue({
+      firstName: 'טיוטה',
+    });
+    (saveCandidateWizardDraft as jest.Mock).mockClear();
+    const resolved = deferredDraft();
+
+    // The reset is announced before the form is emptied.
+    await hook.rerender({values: typed, resetKey: 2});
+    await hook.rerender({values: defaultValues(), resetKey: 2});
+
+    expect(saveCandidateWizardDraft).not.toHaveBeenCalled();
+    await act(async () => resolved({firstName: 'טיוטה'}));
+
+    expect(onChangeMany).toHaveBeenCalledWith(
+      expect.objectContaining({firstName: 'טיוטה'}),
+    );
+  });
+});

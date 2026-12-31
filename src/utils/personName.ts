@@ -34,7 +34,12 @@ export const getLegacyNameValues = (profile: {
 
   const firstName = fullName.includes(' ') ? '' : fullName;
 
-  return {firstName, legacyNamePrefill: firstName};
+  return {
+    firstName,
+    legacyNamePrefill: firstName,
+    // Shown read-only, so the saved name does not look lost.
+    ...(firstName ? {} : {savedFullName: fullName, hasSavedFullName: 'true'}),
+  };
 };
 
 // While the name fields of such a card are as loaded, they are not required, so
@@ -52,6 +57,8 @@ export const applyNameToPayload = (
   const fullName = composeFullName(values.firstName, values.lastName);
 
   delete payload.legacyNamePrefill;
+  delete payload.savedFullName;
+  delete payload.hasSavedFullName;
 
   if (!fullName) {
     delete payload.firstName;

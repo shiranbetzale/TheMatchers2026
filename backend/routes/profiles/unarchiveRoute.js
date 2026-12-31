@@ -6,7 +6,8 @@ const {
   assertCanAdministerCard,
 } = require('./helpers');
 const {enrichProfilesWithMatcher} = require('./enrichment');
-const {unlinkPartner} = require('./partnerSync');
+const {prepareRestore, unlinkPartner} = require('./partnerSync');
+const {meetingFieldsFor} = require('../../services/meetingPairs');
 const {ProfileWriteSet} = require('./writeSet');
 
 function unarchiveRoute(router) {
@@ -21,10 +22,14 @@ function unarchiveRoute(router) {
         assertProfileAccess(req.user, found);
         assertCanAdministerCard(req.user, found);
         const profile = writes.register(found);
-        await unlinkPartner(profile, {user: req.user, writes});
+        const context = {user: req.user, writes};
+        prepareRestore(profile, context, req.body?.maritalStatus);
+        await unlinkPartner(profile, context);
 
         profile.status = 'active';
-        profile.relationshipStatus = 'single';
+        profile.maritalStatus = req.body.maritalStatus;
+        profile.relationshipStatus = '';
+        Object.assign(profile, meetingFieldsFor({status: 'available'}));
         profile.archivedReason = '';
         profile.partnerName = '';
         profile.partnerProfileId = '';
@@ -42,7 +47,7 @@ function unarchiveRoute(router) {
           archivedReason: profile.archivedReason,
         });
 
-        const [enrichedProfile] = await enrichProfilesWithMatcher(profile);
+        const [enrichedProfile] = await enrichProfilesWithMatcher(profile, req.user.role);
 
         res.json({
           message: 'Profile restored successfully',

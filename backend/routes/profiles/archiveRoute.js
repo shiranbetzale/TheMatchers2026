@@ -49,7 +49,7 @@ function archiveRoute(router) {
           );
         }
 
-        const [enrichedProfile] = await enrichProfilesWithMatcher(profile);
+        const [enrichedProfile] = await enrichProfilesWithMatcher(profile, req.user.role);
 
         res.json({profile: enrichedProfile, notification: notificationResult});
       } catch (error) {

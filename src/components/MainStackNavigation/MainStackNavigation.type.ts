@@ -21,8 +21,6 @@ export type RootStackParamList = {
         profileId?: string;
         card?: MatchCardType;
         restoreToAvailable?: boolean;
-        candidatePhone?: string;
-        matchmakerPhone?: string;
         fromChildrenList?: boolean;
       }
     | undefined;

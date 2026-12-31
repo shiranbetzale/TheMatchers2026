@@ -105,6 +105,47 @@ describe('ArchiveScreen', () => {
     expect(getByText('engagedStatusFemale')).toBeTruthy();
   });
 
+  it('shows both cards but only lets the assigned matchmaker restore their own', async () => {
+    (api.get as jest.Mock).mockResolvedValueOnce({
+      data: {
+        profiles: [
+          buildProfile({partnerProfileId: 'profile-2'}),
+          buildProfile({
+            _id: 'profile-2',
+            fullName: 'Yossi Cohen',
+            partnerProfileId: 'profile-1',
+            partnerName: 'Dana Levi',
+            assignedMatchmaker: 'matchmaker-2',
+          }),
+        ],
+      },
+    });
+    const view = await render(<ArchiveScreen />);
+    expect(await view.findByText('Dana Levi + Yossi Cohen')).toBeTruthy();
+    expect(view.getByText('Yossi Cohen + Dana Levi')).toBeTruthy();
+    const restore = view.getByLabelText('restoreToActiveList');
+    await fireEvent.press(restore);
+    expect(mockNavigate).toHaveBeenCalledWith(
+      'Wizard',
+      expect.objectContaining({profileId: 'profile-1', restoreToAvailable: true}),
+    );
+  });
+
+  it('marks the remaining card as pending without showing the former partner', async () => {
+    (api.get as jest.Mock).mockResolvedValueOnce({
+      data: {profiles: [buildProfile({
+        status: 'archived',
+        archivedReason: 'pending_status',
+        relationshipStatus: '',
+        partnerName: '',
+      })]},
+    });
+    const view = await render(<ArchiveScreen />);
+    expect(await view.findByText('pendingStatusUpdate')).toBeTruthy();
+    expect(view.queryByText(/Dana Levi \+/)).toBeNull();
+    expect(view.getByLabelText('restoreToActiveList')).toBeTruthy();
+  });
+
   it('shows the empty state when there are no archived profiles', async () => {
     (api.get as jest.Mock).mockResolvedValueOnce({data: {profiles: []}});
 
