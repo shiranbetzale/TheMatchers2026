@@ -6,7 +6,7 @@ Written for: engineers and release managers deciding how to ship the backend and
 
 - `POST /auth/candidate/verify-code` is removed. It used to accept the matchmaker phone, or a store-review code, as the candidate's verification code. It now returns `404`.
 - Client-side bypasses are removed: the E2E candidate and the store-review candidate. Candidate SMS always goes through Firebase phone auth. The backend accepts a candidate session only after `POST /auth/candidate/verify-firebase` confirms that the Firebase ID token's phone number matches the candidate phone.
-- The app no longer offers voice verification. The backend routes `POST /auth/candidate/send-voice-code` and `POST /auth/candidate/verify-voice-code` still exist. They check codes through Twilio Verify and return `503` when Twilio is not configured.
+- The app no longer offers voice verification, and the backend routes `POST /auth/candidate/send-voice-code` and `POST /auth/candidate/verify-voice-code` are removed. They return `404`.
 - `POST /auth/candidate/send-code` is now only a precheck: it validates the active matchmaker and no longer echoes `phone` or `matchmakerPhone`.
 - Authentication logs no longer contain phone numbers, codes or matchmaker details. They record only an event name and a reason.
 - iOS: `FIREBASE_AUTH_URL_SCHEME` is added to the URL types in `Info.plist`. Firebase phone auth needs it to receive the reCAPTCHA callback. The values are derived from each configuration's `GOOGLE_APP_ID` in `GoogleService-Info.plist`:
@@ -21,7 +21,7 @@ Written for: engineers and release managers deciding how to ship the backend and
 | Candidate login, Firebase SMS fails, fallback to `verify-code` | Fails. The endpoint returns `404`. |
 | Store-review candidate login | Requires a separate Firebase test phone in isolated QA. |
 | E2E builds that use the former fixed test code | Fail. New E2E runs need `E2E_CANDIDATE_TEST_CODE`. |
-| Voice verification in older builds | Keeps working while the Twilio environment variables are set. |
+| Voice verification in older builds | Fails. The routes return `404`. |
 | Matchmaker login | Unchanged. |
 
 Expected results above are from reading the code. They have not been verified on devices.
