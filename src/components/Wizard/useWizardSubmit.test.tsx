@@ -1,0 +1,251 @@
+import {act, renderHook} from '@testing-library/react-native';
+import {useWizardSubmit} from './useWizardSubmit';
+import api from '../../services/api';
+import {clearSession, endSession, getSessionRole} from '../../services/session';
+import {clearCandidateWizardDraft} from '../../services/wizardDraft';
+
+const mockDispatch = jest.fn();
+const mockNavigate = jest.fn();
+const mockShowMessage = jest.fn();
+
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useNavigation: () => ({dispatch: mockDispatch, navigate: mockNavigate}),
+}));
+
+jest.mock('../../utils/LanguageProvider', () => ({
+  useLanguage: () => ({t: (key: string) => key}),
+}));
+
+jest.mock('../../utils/MessageProvider', () => ({
+  useMessage: () => ({showMessage: mockShowMessage, hideMessage: jest.fn()}),
+}));
+
+jest.mock('../../services/api', () => ({
+  __esModule: true,
+  default: {post: jest.fn(), put: jest.fn()},
+}));
+
+jest.mock('../../services/session', () => ({
+  clearSession: jest.fn(() => Promise.resolve()),
+  endSession: jest.fn(() => Promise.resolve()),
+  getSessionRole: jest.fn(() => Promise.resolve('user')),
+}));
+
+jest.mock('../../services/wizardDraft', () => ({
+  clearCandidateWizardDraft: jest.fn(() => Promise.resolve()),
+}));
+
+jest.mock('../../services/uploads', () => ({
+  getImageUploadErrorKey: jest.fn(() => 'errorServer'),
+  uploadProfileImages: jest.fn(),
+}));
+
+const mockPost = api.post as jest.Mock;
+
+// An axios-style rejection, as the API client reports a failed request.
+const apiError = (status: number, data: Record<string, unknown> = {}) =>
+  Object.assign(new Error(`Request failed with status ${status}`), {
+    response: {status, data},
+  });
+
+const baseValues = {
+  fullName: 'שרה כהן',
+  phone: '0501234567',
+  gender: 'female',
+};
+
+const setup = async (overrides: Record<string, unknown> = {}) => {
+  const setSubmitErrorKey = jest.fn();
+  const setWizardStep = jest.fn();
+  const setIsSubmitting = jest.fn();
+
+  const hook = await renderHook(() =>
+    useWizardSubmit({
+      formValues: baseValues,
+      isEditMode: false,
+      shouldRestoreToAvailable: false,
+      isMultipleRegistration: false,
+      needsCandidatePermission: false,
+      hasCandidatePermission: false,
+      partnerProfileByName: {},
+      checkPartnerOutsideApp: () => false,
+      resolveEditProfileIdForSave: async () => '',
+      isSubmitting: false,
+      setIsSubmitting,
+      setSubmitErrorKey,
+      setWizardStep,
+      resetForAnotherCandidate: jest.fn(),
+      ...overrides,
+    }),
+  );
+
+  return {hook, setSubmitErrorKey, setWizardStep, setIsSubmitting};
+};
+
+const submit = async (hook: {
+  result: {current: {finishWizard: () => Promise<void>}};
+}) => {
+  await act(async () => {
+    await hook.result.current.finishWizard();
+  });
+};
+
+describe('useWizardSubmit session failures', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (getSessionRole as jest.Mock).mockResolvedValue('user');
+  });
+
+  test('a 503 keeps the session and the draft, and shows a temporary error', async () => {
+    mockPost.mockRejectedValueOnce(apiError(503, {error: 'temporarily_unavailable'}));
+    const {hook, setSubmitErrorKey} = await setup();
+
+    await submit(hook);
+
+    expect(endSession).not.toHaveBeenCalled();
+    expect(clearSession).not.toHaveBeenCalled();
+    expect(clearCandidateWizardDraft).not.toHaveBeenCalled();
+    expect(mockDispatch).not.toHaveBeenCalled();
+    expect(setSubmitErrorKey).toHaveBeenCalledWith('temporarilyUnavailable');
+  });
+
+  test('a 401 ends the session but keeps the encrypted draft for re-authentication', async () => {
+    mockPost.mockRejectedValueOnce(apiError(401, {error: 'invalid_credentials'}));
+    const {hook} = await setup();
+
+    await submit(hook);
+
+    expect(endSession).toHaveBeenCalledTimes(1);
+    expect(clearSession).not.toHaveBeenCalled();
+    expect(clearCandidateWizardDraft).not.toHaveBeenCalled();
+  });
+
+  test('a 401 ends the session and returns to Login without creating anything', async () => {
+    mockPost.mockRejectedValueOnce(apiError(401, {error: 'unauthorized'}));
+    const {hook, setSubmitErrorKey} = await setup();
+
+    await submit(hook);
+
+    expect(endSession).toHaveBeenCalledTimes(1);
+    expect(setSubmitErrorKey).toHaveBeenCalledWith('sessionReauthRequired');
+    expect(mockShowMessage).toHaveBeenCalledWith(
+      expect.objectContaining({type: 'error', message: 'sessionReauthRequired'}),
+    );
+    expect(mockDispatch).toHaveBeenCalledWith(
+      expect.objectContaining({type: 'RESET'}),
+    );
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(clearCandidateWizardDraft).not.toHaveBeenCalled();
+  });
+
+  test('matchmaker_link_required clears the session even though the status is 403', async () => {
+    mockPost.mockRejectedValueOnce(
+      apiError(403, {error: 'matchmaker_link_required'}),
+    );
+    const {hook, setSubmitErrorKey} = await setup();
+
+    await submit(hook);
+
+    expect(endSession).toHaveBeenCalledTimes(1);
+    expect(setSubmitErrorKey).toHaveBeenCalledWith('sessionReauthRequired');
+    expect(setSubmitErrorKey).not.toHaveBeenCalledWith('errorProfileCreateDenied');
+    expect(mockDispatch).toHaveBeenCalledWith(
+      expect.objectContaining({type: 'RESET'}),
+    );
+  });
+
+  test('an ordinary 403 is reported as a denied create and keeps the session', async () => {
+    mockPost.mockRejectedValueOnce(apiError(403, {error: 'forbidden'}));
+    const {hook, setSubmitErrorKey} = await setup();
+
+    await submit(hook);
+
+    expect(endSession).not.toHaveBeenCalled();
+    expect(setSubmitErrorKey).toHaveBeenCalledWith('errorProfileCreateDenied');
+    expect(mockDispatch).not.toHaveBeenCalled();
+  });
+
+  test('a 500 shows the app text, not the server message', async () => {
+    mockPost.mockRejectedValueOnce(
+      apiError(500, {
+        error: 'server_error',
+        message: 'An unexpected server error occurred. Please try again.',
+        requestId: 'req-1',
+      }),
+    );
+    const {hook} = await setup();
+
+    await submit(hook);
+
+    expect(mockShowMessage).toHaveBeenCalledWith(
+      expect.objectContaining({type: 'error', message: 'errorServer'}),
+    );
+    expect(mockShowMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({message: expect.stringMatching(/unexpected server error/)}),
+    );
+    expect(endSession).not.toHaveBeenCalled();
+  });
+
+  test('partner_sync_required is reported without ending the session', async () => {
+    mockPost.mockRejectedValueOnce(
+      apiError(409, {error: 'partner_sync_required'}),
+    );
+    const {hook, setSubmitErrorKey} = await setup();
+
+    await submit(hook);
+
+    expect(endSession).not.toHaveBeenCalled();
+    expect(setSubmitErrorKey).toHaveBeenCalledWith('partnerSyncRequired');
+    expect(setSubmitErrorKey).not.toHaveBeenCalledWith('candidateAlreadyExists');
+  });
+
+  test('partner_forbidden is reported without ending the session', async () => {
+    mockPost.mockRejectedValueOnce(apiError(403, {error: 'partner_forbidden'}));
+    const {hook, setSubmitErrorKey} = await setup();
+
+    await submit(hook);
+
+    expect(endSession).not.toHaveBeenCalled();
+    expect(setSubmitErrorKey).toHaveBeenCalledWith('partnerForbidden');
+  });
+
+  test('a plain 409 stays a duplicate-candidate error', async () => {
+    mockPost.mockRejectedValueOnce(apiError(409, {error: 'duplicate'}));
+    const {hook, setSubmitErrorKey} = await setup();
+
+    await submit(hook);
+
+    expect(setSubmitErrorKey).toHaveBeenCalledWith('candidateAlreadyExists');
+    expect(endSession).not.toHaveBeenCalled();
+  });
+
+  test('candidate_permission_required from the server returns to step 1', async () => {
+    mockPost.mockRejectedValueOnce(
+      apiError(400, {error: 'candidate_permission_required'}),
+    );
+    const {hook, setSubmitErrorKey, setWizardStep} = await setup();
+
+    await submit(hook);
+
+    expect(setSubmitErrorKey).toHaveBeenCalledWith('candidatePermissionRequired');
+    expect(setWizardStep).toHaveBeenCalledWith(1);
+    expect(endSession).not.toHaveBeenCalled();
+  });
+
+  test('a new candidate with confirmed permission sends the consent flag', async () => {
+    mockPost.mockResolvedValueOnce({data: {}});
+    const {hook} = await setup({
+      needsCandidatePermission: true,
+      hasCandidatePermission: true,
+    });
+
+    await submit(hook);
+
+    expect(mockPost).toHaveBeenCalledWith(
+      '/api/profiles',
+      expect.objectContaining({candidatePermissionConfirmed: true}),
+    );
+    expect(endSession).not.toHaveBeenCalled();
+  });
+});

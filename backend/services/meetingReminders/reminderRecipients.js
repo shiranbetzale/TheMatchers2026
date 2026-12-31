@@ -6,7 +6,15 @@ async function getReminderUserIds(profile) {
     profile.assignedMatchmaker,
     profile.collaborationMatchmaker,
   ].filter(Boolean);
-  const candidatePhone = normalizePhone(profile.phone);
+  if (profile.ownerUserId) {
+    // The owning account holder is the candidate's contact. Profiles that
+    // share a phone number are told apart by their owner, not by phone.
+    userIds.push(String(profile.ownerUserId));
+  }
+
+  // Legacy profiles without an owner keep the phone-based contact, which is
+  // used only to address reminders and never to grant access.
+  const candidatePhone = profile.ownerUserId ? '' : normalizePhone(profile.phone);
 
   if (candidatePhone) {
     const users = await User.find({});

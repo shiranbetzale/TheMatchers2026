@@ -1,5 +1,6 @@
 const {notifyProfileRelationshipStatus} = require('../../services/pushNotifications');
 const {logDev} = require('./helpers');
+const {setProfileMarker} = require('../../services/profileMarkers');
 
 async function notifyRelationshipStatusOnce(profile, relationshipStatus) {
   if (relationshipStatus !== 'engaged' && relationshipStatus !== 'married') {
@@ -27,9 +28,17 @@ async function notifyRelationshipStatusOnce(profile, relationshipStatus) {
   });
 
   if (response.successCount > 0) {
-    profile.relationshipNotifiedStatus = relationshipStatus;
-    profile.relationshipNotifiedAt = new Date();
-    await profile.save();
+    const fields = {
+      relationshipNotifiedStatus: relationshipStatus,
+      relationshipNotifiedAt: new Date(),
+    };
+    // Kept in step for the response; the stored profile is updated field by field.
+    Object.assign(profile, fields);
+    await setProfileMarker(
+      profile.id,
+      stored => String(stored.relationshipStatus || '') === relationshipStatus,
+      fields,
+    );
   }
 
   return {

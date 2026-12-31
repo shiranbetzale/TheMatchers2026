@@ -3,6 +3,7 @@ import {FlatList} from 'react-native';
 import {fireEvent, render, waitFor} from '@testing-library/react-native';
 import LogsScreen from './LogsScreen';
 import api from '../../services/api';
+import Clipboard from '@react-native-clipboard/clipboard';
 import {getByType} from '../../testUtils/hostQueries';
 
 const mockShowMessage = jest.fn();
@@ -39,7 +40,7 @@ describe('LogsScreen', () => {
     expect(api.get).toHaveBeenCalledWith('/api/logs');
   });
 
-  it('renders log entries returned from the API', async () => {
+  it('renders log entries returned from the API with a role and a pseudonymous reference', async () => {
     (api.get as jest.Mock).mockResolvedValueOnce({
       data: {
         logs: [
@@ -47,8 +48,8 @@ describe('LogsScreen', () => {
             id: '1',
             action: 'profileCreated',
             message: 'A profile was created',
-            userName: 'Dana',
-            userPhone: '0501234567',
+            userRole: 'matchmaker',
+            userRef: '0123456789abcdef',
             createdAt: '2024-01-01T10:00:00.000Z',
           },
         ],
@@ -59,7 +60,91 @@ describe('LogsScreen', () => {
 
     await waitFor(() => expect(getByText('profileCreated')).toBeTruthy());
     expect(getByText('A profile was created')).toBeTruthy();
-    expect(getByText('Dana · 0501234567')).toBeTruthy();
+    expect(getByText(/logsRoleMatchmaker · logsUserRef: .*0123456789abcdef/)).toBeTruthy();
+  });
+
+  it('shows a legacy record without its name or phone number', async () => {
+    (api.get as jest.Mock).mockResolvedValueOnce({
+      data: {
+        logs: [
+          {
+            id: '4',
+            action: 'loginFailed',
+            message: 'Login failed',
+            userName: 'Dana Cohen',
+            userPhone: '0501234567',
+            createdAt: '2024-01-01T10:00:00.000Z',
+          },
+        ],
+      },
+    });
+
+    const {getByText, queryByText} = await render(<LogsScreen />);
+
+    await waitFor(() => expect(getByText('loginFailed')).toBeTruthy());
+    expect(getByText('logsUserNotRecorded')).toBeTruthy();
+    expect(queryByText(/Dana/)).toBeNull();
+    expect(queryByText(/0501234567/)).toBeNull();
+  });
+
+  it('shows a legacy record with no role and no reference as not recorded', async () => {
+    (api.get as jest.Mock).mockResolvedValueOnce({
+      data: {logs: [{id: '5', action: 'oldAction', userName: 'Dana'}]},
+    });
+
+    const {getByText} = await render(<LogsScreen />);
+
+    await waitFor(() => expect(getByText('oldAction')).toBeTruthy());
+    expect(getByText('logsUserNotRecorded')).toBeTruthy();
+  });
+
+  it('searches by role and reference, but never by a legacy name or phone number', async () => {
+    (api.get as jest.Mock).mockResolvedValueOnce({
+      data: {
+        logs: [
+          {id: 'a', action: 'newEntry', userRole: 'admin', userRef: 'aaaa1111bbbb2222'},
+          {id: 'b', action: 'oldEntry', userName: 'Dana', userPhone: '0501234567'},
+        ],
+      },
+    });
+
+    const {getByText, getByPlaceholderText, queryByText} = await render(<LogsScreen />);
+    await waitFor(() => expect(getByText('newEntry')).toBeTruthy());
+    const search = getByPlaceholderText('logsSearchPlaceholder');
+
+    fireEvent.changeText(search, 'logsRoleAdmin');
+    await waitFor(() => expect(queryByText('oldEntry')).toBeNull());
+    expect(getByText('newEntry')).toBeTruthy();
+
+    fireEvent.changeText(search, 'aaaa1111');
+    await waitFor(() => expect(getByText('newEntry')).toBeTruthy());
+    expect(queryByText('oldEntry')).toBeNull();
+
+    fireEvent.changeText(search, 'Dana');
+    await waitFor(() => expect(getByText('logsNoSearchResults')).toBeTruthy());
+
+    fireEvent.changeText(search, '0501234567');
+    await waitFor(() => expect(getByText('logsNoSearchResults')).toBeTruthy());
+  });
+
+  it('copies an entry without a legacy name or phone number', async () => {
+    (api.get as jest.Mock).mockResolvedValueOnce({
+      data: {
+        logs: [
+          {id: 'c', action: 'copyMe', message: 'msg', userName: 'Dana', userPhone: '0501234567'},
+        ],
+      },
+    });
+    const setString = jest.spyOn(Clipboard, 'setString').mockImplementation(() => {});
+
+    const {getByText, getByLabelText} = await render(<LogsScreen />);
+    await waitFor(() => expect(getByText('copyMe')).toBeTruthy());
+
+    fireEvent.press(getByLabelText('copyLogEntry'));
+
+    expect(setString).toHaveBeenCalledTimes(1);
+    expect(setString.mock.calls[0][0]).not.toMatch(/Dana|0501234567/);
+    setString.mockRestore();
   });
 
   it('falls back to logsUnknownAction when a log has no action', async () => {

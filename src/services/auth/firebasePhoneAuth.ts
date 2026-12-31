@@ -3,15 +3,33 @@ import firebase from '@react-native-firebase/app';
 import {Platform} from 'react-native';
 import api from '../api';
 import {toFirebasePhoneNumber} from '../auth.helpers';
-import {
-  AUTH_REQUEST_TIMEOUT_MS,
-  E2E_CANDIDATE_CODE,
-  STORE_REVIEW_CANDIDATE_CODE,
-  isE2ECandidate,
-  isStoreReviewCandidate,
-} from './constants';
+import {AUTH_REQUEST_TIMEOUT_MS} from './constants';
 
 let lastCandidateSmsPhone = '';
+
+// Logs the real Firebase error in every build (including Release-QA), so simulator
+// failures are diagnosable. Phone numbers and long token-like strings are redacted.
+const sanitizeLogText = (value: unknown) =>
+  String(value ?? '')
+    .replace(/\+?\d[\d\s-]{5,}\d/g, '[redacted-number]')
+    .replace(/[A-Za-z0-9_\-.]{40,}/g, '[redacted-token]')
+    .slice(0, 300);
+
+const logFirebasePhoneError = (error: unknown) => {
+  const errorObject = error as {
+    code?: unknown;
+    nativeErrorCode?: unknown;
+    message?: unknown;
+    nativeErrorMessage?: unknown;
+  };
+
+  console.warn('[PhoneAuth] signInWithPhoneNumber failed', {
+    code: sanitizeLogText(errorObject?.code),
+    nativeErrorCode: sanitizeLogText(errorObject?.nativeErrorCode),
+    message: sanitizeLogText(errorObject?.message),
+    nativeErrorMessage: sanitizeLogText(errorObject?.nativeErrorMessage),
+  });
+};
 
 const assertFirebasePhoneAuthConfigured = () => {
   const appOptions = firebase.app().options as {clientId?: string};
@@ -23,63 +41,14 @@ const assertFirebasePhoneAuthConfigured = () => {
   }
 };
 
+// Sends the SMS through Firebase. App verification (reCAPTCHA / APNs) is always
+// left on; test phone numbers configured in the Firebase console (QA) return a
+// confirmation without an SMS, so no code is hardcoded in the app.
 export const sendCandidateCode = async (
   phone: string,
   matchmakerPhone: string,
   forceResend = false,
 ): Promise<FirebaseAuthTypes.ConfirmationResult> => {
-  if (isE2ECandidate(phone, matchmakerPhone)) {
-    return {
-      confirm: async (code: string) => {
-        if (code !== E2E_CANDIDATE_CODE) {
-          const error = new Error('Invalid E2E verification code');
-          (error as Error & {code?: string}).code =
-            'auth/invalid-verification-code';
-          throw error;
-        }
-
-        return {
-          user: {
-            getIdToken: async () => 'e2e-firebase-id-token',
-          },
-        } as FirebaseAuthTypes.UserCredential;
-      },
-      verificationId: 'e2e-verification-id',
-    } as FirebaseAuthTypes.ConfirmationResult;
-  }
-
-  if (isStoreReviewCandidate(phone, matchmakerPhone)) {
-    await api.post(
-      '/auth/candidate/send-code',
-      {
-        phone,
-        matchmakerPhone,
-      },
-      {
-        skipAuthToken: true,
-        timeout: AUTH_REQUEST_TIMEOUT_MS,
-      },
-    );
-
-    return {
-      confirm: async (code: string) => {
-        if (code !== STORE_REVIEW_CANDIDATE_CODE) {
-          const error = new Error('Invalid store review verification code');
-          (error as Error & {code?: string}).code =
-            'auth/invalid-verification-code';
-          throw error;
-        }
-
-        return {
-          user: {
-            getIdToken: async () => 'store-review-firebase-id-token',
-          },
-        } as FirebaseAuthTypes.UserCredential;
-      },
-      verificationId: 'store-review-verification-id',
-    } as FirebaseAuthTypes.ConfirmationResult;
-  }
-
   await api.post(
     '/auth/candidate/send-code',
     {
@@ -97,12 +66,6 @@ export const sendCandidateCode = async (
   const firebasePhone = toFirebasePhoneNumber(phone);
   const shouldForceResend = forceResend || lastCandidateSmsPhone === firebasePhone;
 
-  if (__DEV__) {
-    console.log('Sending Firebase SMS to:', firebasePhone, {
-      forceResend: shouldForceResend,
-    });
-  }
-
   try {
     const confirmation = await auth().signInWithPhoneNumber(
       firebasePhone,
@@ -111,14 +74,7 @@ export const sendCandidateCode = async (
     lastCandidateSmsPhone = firebasePhone;
     return confirmation;
   } catch (error: any) {
-    if (__DEV__) {
-      console.log('Firebase SMS error:', {
-        code: error?.code,
-        message: error?.message,
-        nativeErrorMessage: error?.nativeErrorMessage,
-      });
-    }
-
+    logFirebasePhoneError(error);
     throw error;
   }
 };

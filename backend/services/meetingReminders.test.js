@@ -11,6 +11,7 @@ const Profile = require('../models/Profile');
 const {processMeetingReminders} = require('./meetingReminders');
 const {getUserTokens, notifyMeetingReminder} = require('./pushNotifications');
 
+// 12:00 in Israel. Meeting times below are Israel wall-clock times.
 const NOW = new Date(Date.UTC(2026, 0, 15, 10, 0, 0));
 
 beforeEach(() => {
@@ -33,7 +34,7 @@ describe('processMeetingReminders', () => {
       phone: '0500000300',
       meetingStatus: 'busy',
       meetingDate: '2026-01-15',
-      meetingTime: '10:30',
+      meetingTime: '12:30',
       assignedMatchmaker: 'mm-1',
     });
 
@@ -43,6 +44,7 @@ describe('processMeetingReminders', () => {
       expect.objectContaining({id: profile.id}),
       'hour',
       ['fake-token'],
+      undefined,
     );
     const updated = await Profile.findById(profile.id);
     expect(updated.meetingReminderHourFor).toBeTruthy();
@@ -54,7 +56,7 @@ describe('processMeetingReminders', () => {
       phone: '0500000303',
       meetingStatus: 'busy',
       meetingDate: '2026-01-15',
-      meetingTime: '11:30',
+      meetingTime: '13:30',
       assignedMatchmaker: 'mm-1',
     });
 
@@ -64,6 +66,7 @@ describe('processMeetingReminders', () => {
       expect.objectContaining({id: profile.id}),
       'hour',
       ['fake-token'],
+      undefined,
     );
   });
 
@@ -73,7 +76,7 @@ describe('processMeetingReminders', () => {
       phone: '0500000301',
       meetingStatus: 'busy',
       meetingDate: '2026-01-15',
-      meetingTime: '15:00',
+      meetingTime: '17:00',
       assignedMatchmaker: 'mm-1',
     });
 
@@ -118,7 +121,7 @@ describe('processMeetingReminders', () => {
       phone: '0500000304',
       meetingStatus: 'busy',
       meetingDate: '2026-01-15',
-      meetingTime: '10:30',
+      meetingTime: '12:30',
       assignedMatchmaker: 'mm-1',
     });
     const female = await Profile.create({
@@ -126,7 +129,7 @@ describe('processMeetingReminders', () => {
       phone: '0500000305',
       meetingStatus: 'busy',
       meetingDate: '2026-01-15',
-      meetingTime: '10:30',
+      meetingTime: '12:30',
       assignedMatchmaker: 'mm-2',
       partnerProfileId: male.id,
     });
@@ -136,6 +139,10 @@ describe('processMeetingReminders', () => {
     await processMeetingReminders();
 
     expect(notifyMeetingReminder).toHaveBeenCalledTimes(1);
+    expect(notifyMeetingReminder).toHaveBeenCalledWith(
+      expect.objectContaining({id: male.id}), 'hour', ['fake-token'],
+      expect.objectContaining({id: female.id}),
+    );
     const updatedMale = await Profile.findById(male.id);
     const updatedFemale = await Profile.findById(female.id);
     expect(updatedMale.meetingReminderHourFor).toBe(updatedFemale.meetingReminderHourFor);
@@ -148,7 +155,7 @@ describe('processMeetingReminders', () => {
       phone: '0500000306',
       meetingStatus: 'busy',
       meetingDate: '2026-01-15',
-      meetingTime: '10:30',
+      meetingTime: '12:30',
       assignedMatchmaker: 'mm-1',
       meetingReminderHourFor: meetingDateTime.toISOString(),
     });

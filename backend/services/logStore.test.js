@@ -6,11 +6,11 @@ beforeEach(() => {
 });
 
 describe('logStore', () => {
-  test('addLog records action, message and requesting user details', async () => {
+  test('addLog records action, message and role, but no name or phone', async () => {
     await addLog({
       action: 'POST /api/profiles',
       message: 'Status 201',
-      user: {fullName: 'שדכנית', phone: '0500000001'},
+      user: {id: 'candidate-0501234567', fullName: 'שדכנית', phone: '0500000001', role: 'user'},
       metadata: {statusCode: 201},
     });
 
@@ -18,12 +18,45 @@ describe('logStore', () => {
     expect(log).toMatchObject({
       action: 'POST /api/profiles',
       message: 'Status 201',
-      userName: 'שדכנית',
-      userPhone: '0500000001',
+      userRole: 'user',
       metadata: {statusCode: 201},
     });
+    expect(log).not.toHaveProperty('userName');
+    expect(log).not.toHaveProperty('userPhone');
+    expect(log.userRef).toMatch(/^[0-9a-f]{16}$/);
+    expect(JSON.stringify(log)).not.toMatch(/0501234567|0500000001|שדכנית/);
     expect(log.id).toBeTruthy();
     expect(log.createdAt).toBeTruthy();
+  });
+
+  test('messages and metadata are redacted before they are stored', async () => {
+    await addLog({
+      action: 'GET /api/x?token=abc123',
+      message: 'failed for 0501234567 with Bearer eyJhbGciOi.eyJzdWIi.sig',
+      metadata: {password: 'secret-pass', email: 'dana@example.test', note: 'ok'},
+    });
+
+    const [log] = await listLogs();
+    const stored = JSON.stringify(log);
+    expect(stored).not.toMatch(/0501234567|eyJhbGciOi|secret-pass|dana@example\.test|abc123/);
+    expect(log.metadata).toEqual({password: '[REDACTED]', email: '[REDACTED]', note: 'ok'});
+  });
+
+  test('listing never returns the name or phone of a legacy record', async () => {
+    const {createFirestoreModel} = require('../models/firestoreModel');
+    const LegacyLog = createFirestoreModel('logs', {modelName: 'Log'});
+    await LegacyLog.create({
+      action: 'legacy_action',
+      message: 'old entry',
+      userName: 'Dana Cohen',
+      userPhone: '0501234567',
+      createdAt: new Date().toISOString(),
+      seq: 1,
+    });
+
+    const [log] = await listLogs();
+    expect(log.action).toBe('legacy_action');
+    expect(JSON.stringify(log)).not.toMatch(/Dana Cohen|0501234567|userName|userPhone/);
   });
 
   test('newest logs are listed first', async () => {
@@ -37,7 +70,6 @@ describe('logStore', () => {
 
   test('caps stored logs at 500 entries', async () => {
     for (let i = 0; i < 510; i += 1) {
-      // eslint-disable-next-line no-await-in-loop
       await addLog({action: `action-${i}`});
     }
 
@@ -51,8 +83,8 @@ describe('logStore', () => {
     expect(log).toMatchObject({
       action: 'api_request',
       message: '',
-      userName: '',
-      userPhone: '',
+      userRole: '',
+      userRef: '',
     });
   });
 });

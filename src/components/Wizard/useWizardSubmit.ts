@@ -4,8 +4,12 @@ import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useLanguage} from '../../utils/LanguageProvider';
 import {useMessage} from '../../utils/MessageProvider';
 import api from '../../services/api';
-import {clearSession, getSessionRole} from '../../services/session';
-import {uploadProfileImages} from '../../services/uploads';
+import {endSession, getSessionRole} from '../../services/session';
+import {clearCandidateWizardDraft} from '../../services/wizardDraft';
+import {
+  getImageUploadErrorKey,
+  uploadProfileImages,
+} from '../../services/uploads';
 import {RootStackParamList} from '../MainStackNavigation/MainStackNavigation.type';
 import {WizardFormValues} from './Wizard.type';
 import {buildProfilePayload, normalizeName} from './Wizard.helpers';
@@ -17,6 +21,10 @@ type UseWizardSubmitArgs = {
   isEditMode: boolean;
   shouldRestoreToAvailable: boolean;
   isMultipleRegistration: boolean;
+  // True for an account holder creating a new candidate card: the candidate's
+  // permission must be confirmed before the card is saved.
+  needsCandidatePermission: boolean;
+  hasCandidatePermission: boolean;
   partnerProfileByName: Record<string, string>;
   checkPartnerOutsideApp: (
     relationshipStatus: string,
@@ -35,6 +43,8 @@ export const useWizardSubmit = ({
   isEditMode,
   shouldRestoreToAvailable,
   isMultipleRegistration,
+  needsCandidatePermission,
+  hasCandidatePermission,
   partnerProfileByName,
   checkPartnerOutsideApp,
   resolveEditProfileIdForSave,
@@ -48,15 +58,19 @@ export const useWizardSubmit = ({
   const {t} = useLanguage();
   const {showMessage} = useMessage();
 
+  // An account holder goes back to its children list after saving, and stays signed in.
+  const returnParentToChildren = () => {
+    navigation.dispatch(
+      CommonActions.reset({
+        index: 0,
+        routes: [{name: 'ChildrenScreen'}],
+      }),
+    );
+  };
+
   const finishCreateFlow = async (sessionRole: string | null) => {
     if (sessionRole === 'user') {
-      await clearSession();
-      navigation.dispatch(
-        CommonActions.reset({
-          index: 0,
-          routes: [{name: 'Login'}],
-        }),
-      );
+      returnParentToChildren();
       return;
     }
 
@@ -65,6 +79,12 @@ export const useWizardSubmit = ({
 
   const finishWizard = async () => {
     if (isSubmitting) {
+      return;
+    }
+
+    if (needsCandidatePermission && !hasCandidatePermission) {
+      setSubmitErrorKey('candidatePermissionRequired');
+      showMessage({type: 'error', message: t('candidatePermissionRequired')});
       return;
     }
 
@@ -114,16 +134,12 @@ export const useWizardSubmit = ({
 
       if (Array.isArray(payload.images) && payload.images.length) {
         try {
-          payload.images = await uploadProfileImages(payload.images);
+          payload.images = await uploadProfileImages(
+            payload.images,
+            targetProfileId || undefined,
+          );
         } catch (uploadError) {
-          const uploadAxiosError = uploadError as AxiosError<{
-            error?: string;
-            message?: string;
-          }>;
-          const messageKey =
-            uploadAxiosError.response?.data?.error === 'storage_not_configured'
-              ? 'errorImageStorageNotConfigured'
-              : 'errorImageUpload';
+          const messageKey = getImageUploadErrorKey(uploadError);
 
           setSubmitErrorKey(messageKey);
           showMessage({type: 'error', message: t(messageKey)});
@@ -155,7 +171,13 @@ export const useWizardSubmit = ({
       if (isEditMode) {
         await api.put(`/api/profiles/${targetProfileId}`, payload);
       } else {
+        if (needsCandidatePermission) {
+          // Sent for this candidate only; the server checks it on every create.
+          payload.candidatePermissionConfirmed = true;
+        }
         await api.post('/api/profiles', payload);
+        // The saved card is no longer a draft; the next card starts empty.
+        await clearCandidateWizardDraft().catch(() => undefined);
       }
 
       setSubmitErrorKey(null);
@@ -181,15 +203,7 @@ export const useWizardSubmit = ({
           type: 'success',
           message: t('candidateDetailsSavedSuccess'),
           autoDismissMs: false,
-          onClose: async () => {
-            await clearSession();
-            navigation.dispatch(
-              CommonActions.reset({
-                index: 0,
-                routes: [{name: 'Login'}],
-              }),
-            );
-          },
+          onClose: returnParentToChildren,
         });
         return;
       }
@@ -198,6 +212,12 @@ export const useWizardSubmit = ({
         type: 'success',
         message: t('saveChangesSuccess'),
       });
+
+      if (sessionRole === 'user') {
+        returnParentToChildren();
+        return;
+      }
+
       navigation.navigate('AllCardsScreen');
     } catch (error) {
       const axiosError = error as AxiosError<{
@@ -208,7 +228,43 @@ export const useWizardSubmit = ({
       const serverMessage = axiosError.response?.data?.message;
       const errorField = axiosError.response?.data?.field;
 
-      if (axiosError.response?.status === 409) {
+      const errorCode = axiosError.response?.data?.error;
+      const status = axiosError.response?.status;
+
+      // The session no longer names a valid matchmaker link (or has expired).
+      // Nothing is created without it: the user signs in again.
+      // A 401 ends the session but keeps the encrypted drafts, so the same
+      // account can continue after signing in again.
+      if (status === 401 || errorCode === 'matchmaker_link_required') {
+        await endSession();
+        setSubmitErrorKey('sessionReauthRequired');
+        showMessage({type: 'error', message: t('sessionReauthRequired')});
+        navigation.dispatch(
+          CommonActions.reset({index: 0, routes: [{name: 'Login'}]}),
+        );
+        return;
+      }
+
+      // Temporary server or storage failure: the session and the draft stay.
+      if (status === 503) {
+        setSubmitErrorKey('temporarilyUnavailable');
+        showMessage({type: 'error', message: t('temporarilyUnavailable')});
+        return;
+      }
+
+      if (errorCode === 'partner_sync_required') {
+        setSubmitErrorKey('partnerSyncRequired');
+        showMessage({type: 'error', message: t('partnerSyncRequired')});
+        return;
+      }
+
+      if (errorCode === 'partner_forbidden') {
+        setSubmitErrorKey('partnerForbidden');
+        showMessage({type: 'error', message: t('partnerForbidden')});
+        return;
+      }
+
+      if (status === 409) {
         setSubmitErrorKey('candidateAlreadyExists');
         showMessage({type: 'error', message: t('candidateAlreadyExists')});
         return;
@@ -216,11 +272,13 @@ export const useWizardSubmit = ({
 
       if (axiosError.response?.status === 400) {
         const messageKey =
-          errorField === 'fullName'
-            ? 'candidateNameRequired'
-            : errorField === 'phone'
-              ? 'candidatePhoneRequired'
-              : 'errorRequiredFields';
+          axiosError.response?.data?.error === 'candidate_permission_required'
+            ? 'candidatePermissionRequired'
+            : errorField === 'fullName'
+              ? 'candidateNameRequired'
+              : errorField === 'phone'
+                ? 'candidatePhoneRequired'
+                : 'errorRequiredFields';
         setSubmitErrorKey(messageKey);
         showMessage({type: 'error', message: t(messageKey)});
         setWizardStep(1);
@@ -240,10 +298,12 @@ export const useWizardSubmit = ({
       }
 
       const messageKey = isEditMode ? 'saveChangesError' : 'errorServer';
+      // A 5xx message is server-side detail: the app shows its own text.
+      const shownServerMessage = (status ?? 0) >= 500 ? undefined : serverMessage;
       setSubmitErrorKey(messageKey);
       showMessage({
         type: 'error',
-        message: serverMessage || t(messageKey),
+        message: shownServerMessage || t(messageKey),
       });
     } finally {
       setIsSubmitting(false);

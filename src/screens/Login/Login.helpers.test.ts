@@ -2,8 +2,42 @@ import {AxiosError} from 'axios';
 import {
   getFirebasePhoneErrorKey,
   getFirebasePhoneFallbackMessage,
+  getVerificationErrorKey,
   showCandidateAuthError,
 } from './Login.helpers';
+
+describe('getVerificationErrorKey', () => {
+  const axiosError = (status?: number, request = false) =>
+    Object.assign(new Error('axios'), {
+      ...(status ? {response: {status}} : {}),
+      ...(request ? {request: {}} : {}),
+    });
+
+  it('reports a missing matchmaker and other server errors', () => {
+    expect(getVerificationErrorKey(axiosError(404))).toBe('matchmakerNotFound');
+    expect(getVerificationErrorKey(axiosError(500))).toBe('errorServer');
+  });
+
+  it('reports a request without response as a connection error', () => {
+    expect(getVerificationErrorKey(axiosError(undefined, true))).toBe('errorNoResponse');
+  });
+
+  it('keeps actionable Firebase errors (quota, connection, expiry)', () => {
+    expect(getVerificationErrorKey({code: 'auth/too-many-requests'})).toBe(
+      'firebasePhoneAuthQuotaExceeded',
+    );
+    expect(getVerificationErrorKey({code: 'auth/network-request-failed'})).toBe(
+      'noInternetConnection',
+    );
+  });
+
+  it('turns developer-facing Firebase setup errors into a generic SMS message', () => {
+    expect(getVerificationErrorKey({code: 'auth/app-not-authorized'})).toBe(
+      'candidateSmsFailed',
+    );
+    expect(getVerificationErrorKey(new Error('boom'))).toBe('candidateSmsFailed');
+  });
+});
 
 describe('getFirebasePhoneErrorKey', () => {
   it('maps auth/operation-not-allowed to firebasePhoneAuthNotEnabled', () => {

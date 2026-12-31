@@ -11,8 +11,11 @@ beforeEach(() => {
   resetFakeFirestore();
 });
 
-describe('POST /api/users/register-user', () => {
-  test('creates a candidate-role user without authentication', async () => {
+
+// Regression: the unauthenticated register-user route let anyone create an
+// account with any phone number. It must not exist any more.
+describe('POST /api/users/register-user (removed)', () => {
+  test('is not routed, and no account is created without authentication', async () => {
     const response = await request(app).post('/api/users/register-user').send({
       fullName: 'מועמד חדש',
       phone: '0500000030',
@@ -20,35 +23,8 @@ describe('POST /api/users/register-user', () => {
       password: 'password123',
     });
 
-    expect(response.status).toBe(201);
-    expect(response.body.user).toMatchObject({role: 'user'});
-    expect(response.body.user.passwordHash).toBeUndefined();
-  });
-
-  test('rejects duplicate phone numbers with a 409', async () => {
-    await request(app).post('/api/users/register-user').send({
-      fullName: 'מועמד א',
-      phone: '0500000031',
-      email: 'a@example.com',
-      password: 'password123',
-    });
-
-    const response = await request(app).post('/api/users/register-user').send({
-      fullName: 'מועמד ב',
-      phone: '0500000031',
-      email: 'b@example.com',
-      password: 'password123',
-    });
-
-    expect(response.status).toBe(409);
-  });
-
-  test('rejects missing required fields', async () => {
-    const response = await request(app).post('/api/users/register-user').send({
-      fullName: 'ללא טלפון',
-    });
-
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(404);
+    expect(await User.find({phone: '0500000030'})).toHaveLength(0);
   });
 });
 
@@ -90,11 +66,11 @@ describe('POST /api/users/register', () => {
 describe('GET /api/users/all', () => {
   test('returns every user sorted by newest first, without password hashes', async () => {
     const {token} = await createAuthedUser(User, {role: 'admin'});
-    await request(app).post('/api/users/register-user').send({
+    await createAuthedUser(User, {
+      role: 'matchmaker',
       fullName: 'עוד משתמש',
       phone: '0500000033',
       email: 'c@example.com',
-      password: 'password123',
     });
 
     const response = await request(app)
@@ -216,5 +192,71 @@ describe('DELETE /api/users/delete/:id', () => {
 
     expect(response.status).toBe(200);
     await expect(User.findById(target.id)).resolves.toBeNull();
+  });
+});
+
+describe('account deletion, deactivation and password change remove push registrations', () => {
+  const DeviceToken = require('../models/DeviceToken');
+
+  async function targetWithDevice(token) {
+    const target = await User.create({
+      fullName: 'מכשיר',
+      phone: '0500000050',
+      email: 'device-owner@example.com',
+      role: 'matchmaker',
+      isActive: true,
+    });
+    await DeviceToken.create({user: target.id, token, lastSeenAt: new Date()});
+    return target;
+  }
+
+  test('deleting an account removes its device registrations', async () => {
+    const {token} = await createAuthedUser(User, {role: 'admin'});
+    const target = await targetWithDevice('token-deleted-account');
+
+    const response = await request(app)
+      .delete(`/api/users/delete/${target.id}`)
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(response.status).toBe(200);
+    expect(await DeviceToken.find({user: target.id})).toHaveLength(0);
+  });
+
+  test('deactivating an account removes its device registrations', async () => {
+    const {token} = await createAuthedUser(User, {role: 'admin'});
+    const target = await targetWithDevice('token-deactivated-account');
+
+    const response = await request(app)
+      .put(`/api/users/update/${target.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({isActive: false});
+
+    expect(response.status).toBe(200);
+    expect(await DeviceToken.find({user: target.id})).toHaveLength(0);
+  });
+
+  test('an admin password reset removes device registrations', async () => {
+    const {token} = await createAuthedUser(User, {role: 'admin'});
+    const target = await targetWithDevice('token-password-reset');
+
+    const response = await request(app)
+      .put(`/api/users/update/${target.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({password: 'new-password-123'});
+
+    expect(response.status).toBe(200);
+    expect(await DeviceToken.find({user: target.id})).toHaveLength(0);
+  });
+
+  test('a profile-only edit keeps the device registration', async () => {
+    const {token} = await createAuthedUser(User, {role: 'admin'});
+    const target = await targetWithDevice('token-profile-edit');
+
+    await request(app)
+      .put(`/api/users/update/${target.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({fullName: 'שם חדש'});
+
+    expect(await DeviceToken.find({user: target.id})).toHaveLength(1);
   });
 });

@@ -6,7 +6,7 @@ const {enrichProfilesWithMatcher} = require('./enrichment');
 function detailRoute(router) {
   router.get(
     '/:id',
-    requireAuth(['admin', 'matchmaker']),
+    requireAuth(['admin', 'matchmaker', 'user']),
     async (req, res, next) => {
       try {
         const profile = await Profile.findById(req.params.id);

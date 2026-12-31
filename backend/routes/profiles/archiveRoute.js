@@ -4,16 +4,19 @@ const {assertProfileAccess} = require('./helpers');
 const {enrichProfilesWithMatcher} = require('./enrichment');
 const {syncPartnerRelationship} = require('./partnerSync');
 const {notifyRelationshipStatusOnce} = require('./notifications');
+const {ProfileWriteSet} = require('./writeSet');
 
 function archiveRoute(router) {
   router.post(
     '/:id/archive',
-    requireAuth(['admin', 'matchmaker']),
+    requireAuth(['admin', 'matchmaker', 'user']),
     async (req, res, next) => {
       try {
-        const profile = await Profile.findById(req.params.id);
+        const writes = new ProfileWriteSet();
+        const found = await Profile.findById(req.params.id);
 
-        assertProfileAccess(req.user, profile);
+        assertProfileAccess(req.user, found);
+        const profile = writes.register(found);
 
         profile.status = 'archived';
         profile.archivedReason = req.body.reason || 'married';
@@ -26,10 +29,12 @@ function archiveRoute(router) {
           profile.relationshipStatus = req.body.reason;
         }
 
-        await profile.save();
-
         const relationshipStatus = String(profile.relationshipStatus || '');
-        await syncPartnerRelationship(profile, relationshipStatus);
+        await syncPartnerRelationship(profile, relationshipStatus, {
+          user: req.user,
+          writes,
+        });
+        await writes.commit();
 
         let notificationResult = null;
 

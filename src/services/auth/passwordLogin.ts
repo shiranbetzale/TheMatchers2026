@@ -1,16 +1,15 @@
-import api, {setApiAuthToken} from '../api';
+import api from '../api';
 import {saveSession} from '../session';
 import {AUTH_REQUEST_TIMEOUT_MS, isE2EMatchmaker} from './constants';
 import {LoginResponse} from './types';
 
-const finishLogin = async (user: LoginResponse['user'], token: string) => {
-  await setApiAuthToken(token);
-  await saveSession(user.role, {
-    id: user.id || user._id,
-    phone: user.phone,
-    name: user.fullName,
-    email: user.email,
-  });
+const finishLogin = async (
+  user: LoginResponse['user'],
+  token: string,
+  expiresAt?: number,
+  revocationCredential?: string | null,
+) => {
+  await saveSession({token, user, expiresAt, revocationCredential});
 
   return user;
 };
@@ -40,5 +39,10 @@ export async function loginWithPassword(phone: string, password: string) {
     },
   );
 
-  return finishLogin(response.data.user, response.data.token);
+  return finishLogin(
+    response.data.user,
+    response.data.token,
+    response.data.expiresAt,
+    response.data.revocationCredential,
+  );
 }

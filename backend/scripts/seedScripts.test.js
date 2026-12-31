@@ -38,7 +38,6 @@ const {seedAdmin} = require('./seedAdmin');
 const {
   seedStoreReviewer,
   readReviewerInput,
-  QA_DEFAULT_PASSWORD,
 } = require('./seedStoreReviewer');
 const {sendDemoPush} = require('./sendDemoPush');
 
@@ -226,14 +225,23 @@ describe('seedAdmin environment isolation', () => {
 });
 
 describe('seedStoreReviewer environment isolation', () => {
-  test('uses the well-known password only for QA', () => {
-    expect(readReviewerInput({}, 'qa').password).toBe(QA_DEFAULT_PASSWORD);
-    expect(readReviewerInput({}, 'prod').password).toBeUndefined();
+  test('never falls back to a built-in reviewer password', () => {
+    expect(readReviewerInput({}).password).toBeUndefined();
+    expect(readReviewerInput({STORE_REVIEW_PASSWORD: REVIEW_PASSWORD}).password).toBe(
+      REVIEW_PASSWORD,
+    );
+  });
+
+  test('QA also requires STORE_REVIEW_PASSWORD and does not connect without it', async () => {
+    await expect(seedStoreReviewer({env: {APP_ENV: 'qa', STORE_REVIEW_ROLE: 'user'}, backendDir})).rejects.toThrow(
+      /STORE_REVIEW_PASSWORD are required/,
+    );
+    expect(connectToDatabase).not.toHaveBeenCalled();
   });
 
   test('production requires an explicit STORE_REVIEW_PASSWORD and does not connect without it', async () => {
     getFirebaseApp.mockReturnValue({options: {projectId: PROD_PROJECT}});
-    const env = {APP_ENV: 'prod', ...PROD_CONFIRM};
+    const env = {APP_ENV: 'prod', STORE_REVIEW_ROLE: 'user', ...PROD_CONFIRM};
 
     await expect(seedStoreReviewer({env, backendDir})).rejects.toThrow(
       /STORE_REVIEW_PASSWORD are required/,
@@ -245,7 +253,7 @@ describe('seedStoreReviewer environment isolation', () => {
   test('production blocks the reviewer seed without authorization', async () => {
     await expect(
       seedStoreReviewer({
-        env: {APP_ENV: 'prod', STORE_REVIEW_PASSWORD: REVIEW_PASSWORD},
+        env: {APP_ENV: 'prod', STORE_REVIEW_PASSWORD: REVIEW_PASSWORD, STORE_REVIEW_ROLE: 'user'},
         backendDir,
       }),
     ).rejects.toThrow(/Production run blocked/);
@@ -253,25 +261,28 @@ describe('seedStoreReviewer environment isolation', () => {
   });
 
   test('fails fast on a Firebase project mismatch before any user lookup', async () => {
-    getFirebaseApp.mockReturnValue({options: {projectId: QA_PROJECT}});
+    getFirebaseApp.mockReturnValue({options: {projectId: PROD_PROJECT}});
 
     await expect(
       seedStoreReviewer({
-        env: {APP_ENV: 'prod', STORE_REVIEW_PASSWORD: REVIEW_PASSWORD, ...PROD_CONFIRM},
+        env: {APP_ENV: 'qa', STORE_REVIEW_PASSWORD: REVIEW_PASSWORD, STORE_REVIEW_ROLE: 'matchmaker', STORE_REVIEW_ISOLATED_QA: 'true'},
         backendDir,
       }),
-    ).rejects.toThrow(/does not match APP_ENV "prod"/);
+    ).rejects.toThrow(/does not match APP_ENV "qa"/);
     expect(connectToDatabase).not.toHaveBeenCalled();
     expect(User.findOne).not.toHaveBeenCalled();
   });
 
-  test('seeds QA with the default password and never prints it', async () => {
-    const result = await seedStoreReviewer({env: {APP_ENV: 'qa'}, backendDir});
+  test('seeds QA with the password from the environment and never prints it', async () => {
+    const result = await seedStoreReviewer({
+      env: {APP_ENV: 'qa', STORE_REVIEW_PASSWORD: REVIEW_PASSWORD, STORE_REVIEW_ROLE: 'user'},
+      backendDir,
+    });
 
     expect(result).toEqual({appEnv: 'qa'});
     const created = User.mock.instances[0];
-    expect(created.setPassword).toHaveBeenCalledWith(QA_DEFAULT_PASSWORD);
-    expect(allLogOutput()).not.toContain(QA_DEFAULT_PASSWORD);
+    expect(created.setPassword).toHaveBeenCalledWith(REVIEW_PASSWORD);
+    expect(allLogOutput()).not.toContain(REVIEW_PASSWORD);
   });
 });
 

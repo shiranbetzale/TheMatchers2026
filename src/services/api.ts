@@ -6,9 +6,9 @@ import './api.type';
 import {loadAuthToken} from './api.authToken';
 import {startLoading, stopLoading} from './api.loader';
 import {showNetworkError} from './api.networkError';
+import {notifyUnauthorized} from './unauthorizedRequest';
+import {notifyRequestSucceeded} from './connectivity';
 
-export {API_TOKEN_KEY} from './api.authToken';
-export {setApiAuthToken, clearApiAuthToken} from './api.authToken';
 export {enableGlobalApiLoader} from './api.loader';
 
 const REQUEST_TIMEOUT_MS = 20000;
@@ -61,7 +61,7 @@ api.interceptors.request.use(
     if (error?.config?.usesGlobalLoader) {
       stopLoading();
     }
-    if (isNetworkError(error)) {
+    if (isNetworkError(error) && !error?.config?.silentNetworkError) {
       showNetworkError();
     }
     return Promise.reject(error);
@@ -73,11 +73,16 @@ api.interceptors.response.use(
     if (response.config.usesGlobalLoader) {
       stopLoading();
     }
+    notifyRequestSucceeded();
     return response;
   },
   error => {
     if (error?.config?.usesGlobalLoader) {
       stopLoading();
+    }
+    const sentToken = Boolean(error?.config?.headers?.Authorization);
+    if (error?.response?.status === 401 && sentToken && !error?.config?.skipAuthToken) {
+      notifyUnauthorized();
     }
     return Promise.reject(error);
   },

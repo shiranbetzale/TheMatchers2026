@@ -2,16 +2,21 @@ const Profile = require('../../models/Profile');
 const {requireAuth} = require('../../middleware/auth');
 const {logDev, assertProfileAccess} = require('./helpers');
 const {enrichProfilesWithMatcher} = require('./enrichment');
+const {unlinkPartner} = require('./partnerSync');
+const {ProfileWriteSet} = require('./writeSet');
 
 function unarchiveRoute(router) {
   router.patch(
     '/:id/unarchive',
-    requireAuth(['admin', 'matchmaker']),
+    requireAuth(['admin', 'matchmaker', 'user']),
     async (req, res, next) => {
       try {
-        const profile = await Profile.findById(req.params.id);
+        const writes = new ProfileWriteSet();
+        const found = await Profile.findById(req.params.id);
 
-        assertProfileAccess(req.user, profile);
+        assertProfileAccess(req.user, found);
+        const profile = writes.register(found);
+        await unlinkPartner(profile, {user: req.user, writes});
 
         profile.status = 'active';
         profile.relationshipStatus = 'single';
@@ -23,7 +28,7 @@ function unarchiveRoute(router) {
         profile.relationshipNotifiedStatus = '';
         profile.relationshipNotifiedAt = undefined;
 
-        await profile.save();
+        await writes.commit();
 
         logDev('AFTER UNARCHIVE:', {
           id: profile.id,

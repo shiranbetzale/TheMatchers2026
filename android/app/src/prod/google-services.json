@@ -22,6 +22,14 @@
           }
         },
         {
+          "client_id": "1008658155257-i7ivb3e3l0o1aa81ti8cfvbnp2dp8c5q.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.thematchers",
+            "certificate_hash": "2cf95b680526d3ff34e3bd4f96024f156781e375"
+          }
+        },
+        {
           "client_id": "1008658155257-bi1udjf7hfteg1tsblfju65nc3ipuoes.apps.googleusercontent.com",
           "client_type": 3
         }

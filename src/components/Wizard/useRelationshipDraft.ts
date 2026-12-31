@@ -8,7 +8,6 @@ import {
   getProfileId,
   getRelationshipValues,
   normalizeName,
-  normalizePhone,
 } from './Wizard.helpers';
 
 type UseRelationshipDraftArgs = {
@@ -16,7 +15,6 @@ type UseRelationshipDraftArgs = {
   updateFormValues: (values: WizardFormValues) => void;
   editProfileId: string;
   profilesCache: any[];
-  cardPhone?: string;
 };
 
 export const useRelationshipDraft = ({
@@ -24,7 +22,6 @@ export const useRelationshipDraft = ({
   updateFormValues,
   editProfileId,
   profilesCache,
-  cardPhone,
 }: UseRelationshipDraftArgs) => {
   const {t} = useLanguage();
   const {showMessage} = useMessage();
@@ -36,7 +33,6 @@ export const useRelationshipDraft = ({
 
   const eligiblePartnerProfiles = useMemo(() => {
     const currentProfileId = String(editProfileId || '');
-    const currentPhone = normalizePhone(formValues.phone || cardPhone);
     const requiredPartnerGender = getPartnerGenderFromValues(formValues);
     const selectedMatchmakerId = String(
       relationshipDraft.collaborationMatchmaker || '',
@@ -44,14 +40,12 @@ export const useRelationshipDraft = ({
 
     return profilesCache.filter(profile => {
       const profileId = getProfileId(profile);
-      const profilePhone = normalizePhone(profile.phone);
       const profileGender = getGenderKey(profile.gender);
       const relationshipStatus = String(profile.relationshipStatus || '');
       const assignedMatchmaker = String(profile.assignedMatchmaker || '').trim();
 
       return (
         profileId !== currentProfileId &&
-        (!currentPhone || profilePhone !== currentPhone) &&
         Boolean(requiredPartnerGender) &&
         profileGender === requiredPartnerGender &&
         (!selectedMatchmakerId || assignedMatchmaker === selectedMatchmakerId) &&
@@ -64,7 +58,6 @@ export const useRelationshipDraft = ({
     formValues,
     profilesCache,
     relationshipDraft.collaborationMatchmaker,
-    cardPhone,
   ]);
 
   const partnerSuggestions = useMemo(() => {

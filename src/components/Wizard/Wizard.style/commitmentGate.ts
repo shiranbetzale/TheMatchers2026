@@ -76,10 +76,13 @@ export default StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: GeneralStyle.spacing.sm,
+    borderWidth: 1,
+    borderColor: Colors.danger,
+    backgroundColor: Colors.white,
   },
   commitmentDeclineText: {
-    ...FontsStyle.text,
-    color: Colors.slate,
+    ...FontsStyle.textDecoration,
+    color: Colors.danger,
     textAlign: 'center',
   },
 });

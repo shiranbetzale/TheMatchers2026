@@ -53,6 +53,50 @@ jest.mock('@react-native-async-storage/async-storage', () => {
   return createAsyncStorage('legacy');
 });
 
+// Secure storage is native. This in-memory stand-in keeps the same API shape,
+// and exposes reset and failure hooks so tests can simulate a locked or
+// unavailable keychain.
+jest.mock('react-native-keychain', () => {
+  const store = new Map();
+  const state = {failNextSet: false, failAllSets: false};
+  const ACCESSIBLE = {
+    WHEN_UNLOCKED: 'AccessibleWhenUnlocked',
+    WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'AccessibleWhenUnlockedThisDeviceOnly',
+    AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 'AccessibleAfterFirstUnlockThisDeviceOnly',
+  };
+  const serviceOf = options => (options && options.service) || 'default';
+
+  return {
+    ACCESSIBLE,
+    setGenericPassword: jest.fn(async (username, password, options) => {
+      if (state.failAllSets || state.failNextSet) {
+        state.failNextSet = false;
+        return false;
+      }
+      store.set(serviceOf(options), {username, password, accessible: options?.accessible});
+      return {service: serviceOf(options), storage: 'mock'};
+    }),
+    getGenericPassword: jest.fn(async options => {
+      const entry = store.get(serviceOf(options));
+      return entry ? {service: serviceOf(options), ...entry} : false;
+    }),
+    hasGenericPassword: jest.fn(async options => store.has(serviceOf(options))),
+    resetGenericPassword: jest.fn(async options => {
+      store.delete(serviceOf(options));
+      return true;
+    }),
+    __store: store,
+    __state: state,
+    __reset: () => {
+      store.clear();
+      state.failNextSet = false;
+      state.failAllSets = false;
+    },
+  };
+});
+
+jest.mock('react-native-get-random-values', () => ({}));
+
 jest.mock('@react-native-firebase/app', () => {
   const appInstance = mockCreateAutoMock();
   return {

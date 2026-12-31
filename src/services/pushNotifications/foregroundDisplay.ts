@@ -1,15 +1,28 @@
 import {FirebaseMessagingTypes} from '@react-native-firebase/messaging';
 import notifee, {AndroidImportance} from '@notifee/react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {getDeviceLanguage} from '../../utils/i18n';
 import {Platform} from 'react-native';
 import {FOREGROUND_CHANNEL_ID} from './shared';
 
-const getNotificationText = (message: FirebaseMessagingTypes.RemoteMessage) => {
+const getNotificationText = async (
+  message: FirebaseMessagingTypes.RemoteMessage,
+) => {
+  const data = message.data;
+  if (data?.titleEn && data.bodyEn) {
+    const saved = await AsyncStorage.getItem('appLanguage').catch(() => null);
+    const language =
+      saved === 'en' || saved === 'he' ? saved : getDeviceLanguage();
+    if (language === 'en') {
+      return {title: String(data.titleEn), body: String(data.bodyEn)};
+    }
+  }
+
   const title =
     message.notification?.title ||
     String(message.data?.title || '') ||
     'TheMatchers';
-  const body =
-    message.notification?.body || String(message.data?.body || '');
+  const body = message.notification?.body || String(message.data?.body || '');
 
   return {title, body};
 };
@@ -17,7 +30,7 @@ const getNotificationText = (message: FirebaseMessagingTypes.RemoteMessage) => {
 export const displayForegroundNotification = async (
   message: FirebaseMessagingTypes.RemoteMessage,
 ) => {
-  const {title, body} = getNotificationText(message);
+  const {title, body} = await getNotificationText(message);
 
   if (!title && !body) {
     return;
@@ -37,10 +50,11 @@ export const displayForegroundNotification = async (
     title,
     body,
     data: Object.fromEntries(
-      Object.entries(message.data || {}).map(([key, value]) => [
-        key,
-        String(value),
-      ]),
+      Object.entries(message.data || {})
+        .filter(
+          ([key]) => !['title', 'body', 'titleEn', 'bodyEn'].includes(key),
+        )
+        .map(([key, value]) => [key, String(value)]),
     ),
     android: channelId
       ? {

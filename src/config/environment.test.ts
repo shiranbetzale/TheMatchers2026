@@ -57,4 +57,38 @@ describe('environment config', () => {
     expect(env.API_BASE_URL).toBe('http://localhost:4000');
     expect(env.ENVIRONMENT_LABEL).toBe('Local');
   });
+  describe('release bundles', () => {
+    const ORIGINAL_DEV = (globalThis as {__DEV__?: boolean}).__DEV__;
+
+    beforeEach(() => {
+      (globalThis as {__DEV__?: boolean}).__DEV__ = false;
+    });
+
+    afterEach(() => {
+      (globalThis as {__DEV__?: boolean}).__DEV__ = ORIGINAL_DEV;
+    });
+
+    test('refuse to start without APP_ENV, instead of defaulting to QA', () => {
+      delete process.env.APP_ENV;
+      jest.resetModules();
+
+      expect(() => require('./environment')).toThrow(/APP_ENV must be "qa" or "prod"/);
+    });
+
+    test('refuse an unknown APP_ENV value', () => {
+      process.env.APP_ENV = 'staging';
+      jest.resetModules();
+
+      expect(() => require('./environment')).toThrow(/got "staging"/);
+    });
+
+    test('accept an explicit prod build', () => {
+      process.env.APP_ENV = 'prod';
+      jest.resetModules();
+
+      expect(require('./environment').API_BASE_URL).toBe(
+        'https://thematchers-backend.onrender.com',
+      );
+    });
+  });
 });

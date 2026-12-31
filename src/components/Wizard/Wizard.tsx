@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {View} from 'react-native';
+import {Pressable, View} from 'react-native';
 import {
   CommonActions,
   useFocusEffect,
@@ -16,12 +16,13 @@ import {RootStackParamList} from '../MainStackNavigation/MainStackNavigation.typ
 import ErrorBanner from '../ErrorBanner/ErrorBanner';
 import {useLanguage} from '../../utils/LanguageProvider';
 import {useMessage} from '../../utils/MessageProvider';
-import api from '../../services/api';
 import {startLoading, stopLoading} from '../../services/api.loader';
 import {
   clearSession,
   getSessionRole,
   getSessionUser,
+  hasAcceptedCommitment as isCommitmentSavedInSession,
+  saveCommitmentAccepted,
   UserRole,
 } from '../../services/session';
 import LogoutSvg from '../../assets/images/logout.svg';
@@ -30,11 +31,15 @@ import CustomButton from '../CustomButton/CustomButton';
 import {getPartnerGenderFromValues} from './Wizard.helpers';
 import {useWizardFormState} from './useWizardFormState';
 import {useRelationshipDraft} from './useRelationshipDraft';
+import {useCandidatePermission} from './useCandidatePermission';
 import {useWizardSubmit} from './useWizardSubmit';
 import RelationshipModal from './RelationshipModal';
 import RelationshipFloatingButton from './RelationshipFloatingButton';
 import CommitmentGateModal from './CommitmentGateModal';
 import RegistrationModeModal from './RegistrationModeModal';
+import CheckIcon from '../CheckIcon/CheckIcon';
+import CustomText from '../CustomText/CustomText';
+import Colors from '../../utils/Colors';
 
 type WizardNavigationProp = NativeStackNavigationProp<RootStackParamList>;
 type WizardRouteProp = RouteProp<RootStackParamList, 'Wizard'>;
@@ -50,6 +55,14 @@ const WizardContent = ({isMultipleRegistration}: WizardContentProps) => {
 
   const [sessionRole, setSessionRole] = useState<UserRole | null>(null);
   const [sessionUserId, setSessionUserId] = useState('');
+  // An account that registers a candidate confirms the candidate's permission
+  // to submit their details. Required on every new card, shown inline on the
+  // last step, so no separate question is asked before the wizard.
+  const {
+    hasCandidatePermission,
+    toggleCandidatePermission,
+    resetCandidatePermission,
+  } = useCandidatePermission();
 
   useEffect(() => {
     let isMounted = true;
@@ -69,7 +82,6 @@ const WizardContent = ({isMultipleRegistration}: WizardContentProps) => {
   }, []);
 
   const {
-    routeParams,
     isEditMode,
     shouldRestoreToAvailable,
     editProfileId,
@@ -112,14 +124,24 @@ const WizardContent = ({isMultipleRegistration}: WizardContentProps) => {
     updateFormValues,
     editProfileId,
     profilesCache,
-    cardPhone: routeParams?.card?.phone,
   });
+
+  const needsCandidatePermission = !isEditMode && sessionRole === 'user';
+
+  // A new candidate starts with an empty form and its own, unconfirmed,
+  // permission. Nothing from the previous candidate is kept.
+  const startAnotherCandidate = () => {
+    resetCandidatePermission();
+    return resetForAnotherCandidate();
+  };
 
   const {finishWizard} = useWizardSubmit({
     formValues,
     isEditMode,
     shouldRestoreToAvailable,
     isMultipleRegistration,
+    needsCandidatePermission,
+    hasCandidatePermission,
     partnerProfileByName,
     checkPartnerOutsideApp,
     resolveEditProfileIdForSave,
@@ -127,7 +149,7 @@ const WizardContent = ({isMultipleRegistration}: WizardContentProps) => {
     setIsSubmitting,
     setSubmitErrorKey,
     setWizardStep,
-    resetForAnotherCandidate,
+    resetForAnotherCandidate: startAnotherCandidate,
   });
 
   useFocusEffect(
@@ -191,6 +213,8 @@ const WizardContent = ({isMultipleRegistration}: WizardContentProps) => {
         onChangeMany={updateFormValues}
         headerAction={exitAction}
         isRestoring={shouldRestoreToAvailable}
+        isEditMode={isEditMode}
+        canCheckDuplicates={sessionRole === 'admin' || sessionRole === 'matchmaker'}
       />
     ) : null;
   };
@@ -201,8 +225,12 @@ const WizardContent = ({isMultipleRegistration}: WizardContentProps) => {
     btnFunc: () => goToStep(wizardStep - 1),
   };
 
+  const isLastStep = wizardStep === wizardSteps.length;
+  const isPermissionMissing =
+    isLastStep && needsCandidatePermission && !hasCandidatePermission;
+
   const btnBProps: WizardBtnType = {
-    isBtnDis: isSubmitting || !isStepComplete(wizardStep),
+    isBtnDis: isSubmitting || !isStepComplete(wizardStep) || isPermissionMissing,
     btnTxt:
       wizardStep === wizardSteps.length
         ? isEditMode
@@ -261,6 +289,29 @@ const WizardContent = ({isMultipleRegistration}: WizardContentProps) => {
           saveRelationshipDraft={saveRelationshipDraft}
         />
         {renderComp()}
+        {isLastStep && needsCandidatePermission ? (
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{checked: hasCandidatePermission}}
+            onPress={toggleCandidatePermission}
+            style={[
+              styles.permissionConsent,
+              isRTL ? styles.rowReverse : styles.row,
+            ]}>
+            <View>
+              {hasCandidatePermission ? (
+                <CheckIcon color={Colors.goldDark} size={20} />
+              ) : null}
+            </View>
+            <CustomText
+              text="candidatePermissionConfirm"
+              customStyle={[
+                styles.permissionConsentText,
+                isRTL ? styles.textRight : styles.textLeft,
+              ]}
+            />
+          </Pressable>
+        ) : null}
       </View>
       <RelationshipFloatingButton
         isEditMode={isEditMode}
@@ -289,11 +340,12 @@ const Wizard = () => {
   useEffect(() => {
     let isMounted = true;
 
-    getSessionRole()
-      .then(role => {
+    Promise.all([getSessionRole(), isCommitmentSavedInSession()])
+      .then(([role, isAccepted]) => {
         if (isMounted) {
           setSessionRole(role);
           setRequiresCommitment(role === 'user');
+          setHasAcceptedCommitment(isAccepted);
         }
       })
       .finally(() => {
@@ -340,13 +392,23 @@ const Wizard = () => {
     return (
       <CommitmentGateModal
         isLeaving={isLeaving}
-        onAccept={() => setHasAcceptedCommitment(true)}
+        onAccept={async () => {
+          await saveCommitmentAccepted();
+          setHasAcceptedCommitment(true);
+        }}
         onDecline={declineCommitment}
       />
     );
   }
 
-  if (sessionRole === 'user' && !isEditMode && !registrationMode) {
+  // A parent adding a child from its children list has already chosen to
+  // add one, so the single-or-multiple question is not asked again.
+  if (
+    sessionRole === 'user' &&
+    !isEditMode &&
+    !registrationMode &&
+    !route.params?.fromChildrenList
+  ) {
     return (
       <RegistrationModeModal
         onSelectSingle={() => setRegistrationMode('single')}

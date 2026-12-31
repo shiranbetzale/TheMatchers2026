@@ -1,4 +1,6 @@
 const User = require('../../models/User');
+const DeviceToken = require('../../models/DeviceToken');
+const {nowSeconds} = require('../../services/sessionRevocation');
 const {requireAuth} = require('../../middleware/auth');
 const {
   allowedRoles,
@@ -55,10 +57,18 @@ function updateRoute(router) {
       }
 
       if (password) {
-        user.setPassword(password);
+        await user.setPassword(password);
+        // Every session issued before this change stops being accepted.
+        user.sessionsValidAfter = nowSeconds();
       }
 
       await user.save();
+
+      // A deactivated account, or one whose password changed, receives no push
+      // on any device. The devices register again after the next sign-in.
+      if (user.isActive === false || password) {
+        await DeviceToken.deleteMany({user: String(id)});
+      }
 
       res.json({
         user: sanitizeUser(user),

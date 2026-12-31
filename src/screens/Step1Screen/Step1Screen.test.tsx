@@ -2,10 +2,8 @@ import React from 'react';
 import {act, render} from '@testing-library/react-native';
 import Step1Screen from './Step1Screen';
 import {WizardStepComponentProps} from '../../components/Wizard/Wizard.type';
-import {getSessionUser} from '../../services/session';
 import {
   loadCandidateWizardDraft,
-  saveCandidateWizardDraft,
 } from '../../services/wizardDraft';
 
 jest.mock('../../services/session', () => ({

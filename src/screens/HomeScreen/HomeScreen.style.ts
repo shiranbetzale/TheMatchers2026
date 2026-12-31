@@ -1,4 +1,4 @@
-import {Dimensions, StyleSheet} from 'react-native';
+import {type Animated, Dimensions, StyleSheet} from 'react-native';
 import GeneralStyle from '../../utils/GeneralStyle';
 import Colors from '../../utils/Colors';
 
@@ -129,4 +129,9 @@ export const styles = StyleSheet.create({
     paddingBottom: GeneralStyle.spacing.xl * 2,
   },
 
+});
+
+export const getContentStyle = (opacity: Animated.Value, translateY: Animated.Value) => ({
+  opacity,
+  transform: [{translateY}],
 });

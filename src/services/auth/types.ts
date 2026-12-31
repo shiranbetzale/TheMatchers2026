@@ -8,6 +8,10 @@ export type LoginResponse = {
     email?: string;
     role: 'admin' | 'matchmaker' | 'user';
   };
+  // Epoch milliseconds, from the same moment the backend signed the token.
+  expiresAt?: number;
+  // Revocation-only credential for an offline sign-out. Absent from older servers.
+  revocationCredential?: string | null;
 };
 
 export type CandidateVerifyResponse = {
@@ -18,7 +22,9 @@ export type CandidateVerifyResponse = {
     matchmakerPhone: string;
   };
   token: string;
-  nextScreen: 'Wizard';
+  expiresAt?: number;
+  revocationCredential?: string | null;
+  nextScreen: 'ChildrenScreen';
 };
 
 export type CandidateCodeArgs = {

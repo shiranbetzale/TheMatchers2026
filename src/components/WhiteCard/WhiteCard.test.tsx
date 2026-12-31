@@ -20,7 +20,6 @@ describe('WhiteCard', () => {
       </WhiteCard>,
     );
     const view = getByTestId('inner').parent;
-    const flatStyle = [].concat(view?.props.style).flat(Infinity);
-    expect(flatStyle.some(style => style?.marginTop === 5)).toBe(true);
+    expect(view).toHaveStyle({marginTop: 5});
   });
 });

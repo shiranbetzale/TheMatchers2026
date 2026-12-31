@@ -1,5 +1,8 @@
 const Profile = require('../../models/Profile');
 const {requireAuth} = require('../../middleware/auth');
+const {redactForLog} = require('../../services/logRedaction');
+const {deleteUnreferencedImages, refsOf} = require('../../services/profileImages');
+const {ProfileWriteSet} = require('./writeSet');
 
 function deleteRoute(router) {
   router.delete(
@@ -7,6 +10,7 @@ function deleteRoute(router) {
     requireAuth(['admin']),
     async (req, res, next) => {
       try {
+        const writes = new ProfileWriteSet();
         const profile = await Profile.findById(req.params.id);
 
         if (!profile) {
@@ -15,28 +19,38 @@ function deleteRoute(router) {
           throw error;
         }
 
+        // The deleted profile and every unlinked partner change in one batch.
         const linkedProfiles = await Profile.find({
           partnerProfileId: req.params.id,
         });
 
-        await Promise.all(
-          linkedProfiles.map(async linkedProfile => {
-            linkedProfile.partnerName = '';
-            linkedProfile.partnerProfileId = '';
-            linkedProfile.partnerOutsideApp = false;
-            linkedProfile.relationshipStatus = '';
-            linkedProfile.status = 'active';
-            linkedProfile.archivedReason = '';
-            linkedProfile.collaborationMatchmaker = '';
-            linkedProfile.meetingStatus = 'available';
-            linkedProfile.meetingDate = '';
-            linkedProfile.meetingTime = '';
-            linkedProfile.meetingLocation = '';
-            await linkedProfile.save();
-          }),
-        );
+        linkedProfiles.forEach(linkedProfile => {
+          const linked = writes.register(linkedProfile);
+          linked.partnerName = '';
+          linked.partnerProfileId = '';
+          linked.partnerOutsideApp = false;
+          linked.relationshipStatus = '';
+          linked.status = 'active';
+          linked.archivedReason = '';
+          linked.collaborationMatchmaker = '';
+          linked.meetingStatus = 'available';
+          linked.meetingDate = '';
+          linked.meetingTime = '';
+          linked.meetingLocation = '';
+        });
 
-        await Profile.findByIdAndDelete(req.params.id);
+        const deletedRefs = refsOf(profile);
+
+        writes.remove(profile);
+        await writes.commit();
+
+        // The photos of a deleted profile are removed once the deletion is saved,
+        // unless another stored profile still uses them.
+        if (deletedRefs.length) {
+          await deleteUnreferencedImages(deletedRefs).catch(error => {
+            console.warn('Failed to remove images of a deleted profile', redactForLog(error));
+          });
+        }
 
         res.json({message: 'Profile deleted', id: req.params.id});
       } catch (error) {

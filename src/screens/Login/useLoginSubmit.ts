@@ -1,17 +1,25 @@
 import {AxiosError} from 'axios';
-import {CommonActions} from '@react-navigation/native';
 import {Platform} from 'react-native';
 import {useLanguage} from '../../utils/LanguageProvider';
 import {useMessage} from '../../utils/MessageProvider';
 import {loginWithPassword, sendCandidateCode} from '../../services/auth';
 import {registerForPushNotifications} from '../../services/pushNotifications';
+import {getSessionRole} from '../../services/session';
+import {resetToHomeRoute} from '../../services/postLoginRoute';
 import {startLoading, stopLoading} from '../../services/api.loader';
-import {getFirebasePhoneErrorKey, showCandidateAuthError} from './Login.helpers';
+import {
+  getFirebasePhoneErrorKey,
+  getVerificationErrorKey,
+  showCandidateAuthError,
+} from './Login.helpers';
 import {useLoginState} from './useLoginState';
 
 type UseLoginSubmitArgs = ReturnType<typeof useLoginState>;
 
-export const useLoginSubmit = (state: UseLoginSubmitArgs) => {
+export const useLoginSubmit = (
+  state: UseLoginSubmitArgs,
+  onAuthenticated: () => void = () => undefined,
+) => {
   const {t} = useLanguage();
   const {showMessage} = useMessage();
   const {
@@ -28,7 +36,7 @@ export const useLoginSubmit = (state: UseLoginSubmitArgs) => {
     setPendingCandidatePhone,
     setPendingMatchmakerPhone,
     setCandidateConfirmation,
-    setIsCandidateFallbackCode,
+    setCandidateSendErrorKey,
     setResendCooldown,
     setCandidateCode,
     setCandidateCodeModalVisible,
@@ -71,6 +79,7 @@ export const useLoginSubmit = (state: UseLoginSubmitArgs) => {
       if (isMatchmakerLogin) {
         await loginWithPassword(cleanMobile, cleanPassword);
         hasBackendSession = true;
+        onAuthenticated();
       } else {
         try {
           const confirmation = await sendCandidateCode(
@@ -80,34 +89,35 @@ export const useLoginSubmit = (state: UseLoginSubmitArgs) => {
           setPendingCandidatePhone(cleanMobile);
           setPendingMatchmakerPhone(cleanMatchmakerCode);
           setCandidateConfirmation(confirmation);
-          setIsCandidateFallbackCode(false);
+          setCandidateSendErrorKey('');
           setResendCooldown(30);
           setCandidateCode('');
           setCandidateCodeModalVisible(true);
         } catch (firebaseError) {
           const firebaseErrorKey = getFirebasePhoneErrorKey(firebaseError);
 
-          if (!firebaseErrorKey || (firebaseError as AxiosError).response) {
+          // Server precheck failures, network errors and invalid numbers are
+          // reported as messages. Other Firebase SMS failures open the code
+          // modal with the error and a retry.
+          if (
+            !firebaseErrorKey ||
+            firebaseErrorKey === 'invalidPhone' ||
+            (firebaseError as AxiosError).response
+          ) {
             throw firebaseError;
           }
 
           if (__DEV__) {
-            console.warn(
-              'Firebase candidate SMS failed, opening fallback code flow',
-              firebaseError,
-            );
+            console.warn('Firebase candidate SMS failed', firebaseErrorKey);
           }
 
           setPendingCandidatePhone(cleanMobile);
           setPendingMatchmakerPhone(cleanMatchmakerCode);
           setCandidateConfirmation(null);
-          setIsCandidateFallbackCode(true);
+          setCandidateSendErrorKey(getVerificationErrorKey(firebaseError));
+          setResendCooldown(0);
           setCandidateCode('');
           setCandidateCodeModalVisible(true);
-          showMessage({
-            type: 'error',
-            message: t(firebaseErrorKey),
-          });
         }
         return;
       }
@@ -142,16 +152,7 @@ export const useLoginSubmit = (state: UseLoginSubmitArgs) => {
       setPassword('');
       setMatchmakerCode('');
 
-      navigation.dispatch(
-        CommonActions.reset({
-          index: 0,
-          routes: [
-            {
-              name: 'MainScreen',
-            },
-          ],
-        }),
-      );
+      resetToHomeRoute(navigation, await getSessionRole());
     } catch (err) {
       const error = err as AxiosError<{message?: string}>;
       const isCandidateLoginAttempt =

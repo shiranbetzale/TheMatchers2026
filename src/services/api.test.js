@@ -49,6 +49,14 @@ jest.mock('axios', () => ({
 }));
 
 jest.mock('@react-native-async-storage/async-storage', () => AsyncStorage);
+
+// The token lives in the secure session store. This in-memory stand-in keeps
+// the same contract, so the interceptor is tested against it.
+const mockSession = {record: null};
+jest.mock('./sessionStore', () => ({
+  readSessionRecord: jest.fn(async () => mockSession.record),
+}));
+
 jest.mock('../config/environment', () => ({
   API_BASE_URL: 'https://api.example.test',
   APP_ENV: 'test',
@@ -63,11 +71,12 @@ jest.mock('../utils/MessageManager', () => ({
 
 const apiModule = require('./api');
 const api = apiModule.default;
-const {API_TOKEN_KEY, clearApiAuthToken, setApiAuthToken, warmBackend} = apiModule;
+const {warmBackend} = apiModule;
 
 describe('api service', () => {
   beforeEach(() => {
     storage.clear();
+    mockSession.record = null;
     showGlobalLoader.mockClear();
     hideGlobalLoader.mockClear();
     showGlobalError.mockClear();
@@ -83,16 +92,14 @@ describe('api service', () => {
     expect(apiInstance.interceptors.response.use).toHaveBeenCalledTimes(1);
   });
 
-  it('persists and clears the API auth token', async () => {
-    await setApiAuthToken('token-123');
-    expect(storage.get(API_TOKEN_KEY)).toBe('token-123');
-
-    await clearApiAuthToken();
-    expect(storage.has(API_TOKEN_KEY)).toBe(false);
+  it('does not send a token from an expired session', async () => {
+    mockSession.record = {token: 'expired', expiresAt: Date.now() - 1};
+    const request = await requestFulfilled({headers: {}, skipLoader: true});
+    expect(request.headers.Authorization).toBeUndefined();
   });
 
   it('adds the bearer token to requests unless skipAuthToken is set', async () => {
-    await setApiAuthToken('token-123');
+    mockSession.record = {token: 'token-123', expiresAt: Date.now() + 60000};
 
     await expect(requestFulfilled({headers: {}, skipLoader: true})).resolves.toMatchObject({
       headers: {

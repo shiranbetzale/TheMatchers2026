@@ -83,6 +83,7 @@ export const useEditMeetingForm = ({fetchMeetings}: UseEditMeetingFormArgs) => {
         meetingDate: editMeetingDate,
         meetingTime: normalizedMeetingTime,
         meetingLocation: editMeetingLocation.trim(),
+        reschedule: true,
       });
 
       closeEditMeeting();

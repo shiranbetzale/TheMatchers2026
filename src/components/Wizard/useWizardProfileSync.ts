@@ -10,16 +10,18 @@ import {
   clearRelationshipValues,
   getAllWizardFields,
   getInitialWizardValues,
+  getNewCandidateDefaultValues,
   getProfileId,
   getWizardValuesFromCard,
   getWizardValuesFromProfile,
-  normalizePhone,
 } from './Wizard.helpers';
 
 type WizardRouteParams = RouteProp<RootStackParamList, 'Wizard'>['params'];
 
 type UseWizardProfileSyncArgs = {
   routeParams: WizardRouteParams;
+  // The signed-in account's phone, empty until it has loaded.
+  accountPhone: string;
   isEditMode: boolean;
   shouldRestoreToAvailable: boolean;
   routeEditProfileId: string;
@@ -35,6 +37,7 @@ type UseWizardProfileSyncArgs = {
 
 export const useWizardProfileSync = ({
   routeParams,
+  accountPhone,
   isEditMode,
   shouldRestoreToAvailable,
   routeEditProfileId,
@@ -57,7 +60,10 @@ export const useWizardProfileSync = ({
     setFieldErrors({});
     setFormValues({
       ...applyCandidateRangeDefaults({
-        ...getInitialWizardValues(getAllWizardFields()),
+        ...getNewCandidateDefaultValues(),
+        // The account phone prefills a new candidate; Step 1 does the same on
+        // first open once the saved draft has loaded.
+        ...(accountPhone ? {phone: accountPhone} : {}),
         ...(routeParams?.candidatePhone
           ? {phone: routeParams.candidatePhone}
           : {}),
@@ -156,20 +162,6 @@ export const useWizardProfileSync = ({
         if (isMounted) {
           setProfilesCache(profiles);
           setMatchmakerOptions(buildMatchmakerOptions(matchmakers, profiles));
-
-          if (!editProfileId && routeParams?.card?.phone) {
-            const matchedProfile = profiles.find(
-              (profile: any) =>
-                normalizePhone(profile.phone) ===
-                normalizePhone(routeParams.card?.phone),
-            );
-
-            const matchedProfileId = getProfileId(matchedProfile);
-
-            if (matchedProfileId) {
-              setLoadedEditProfileId(matchedProfileId);
-            }
-          }
         }
       } catch (error) {
         console.warn('Failed to load profiles for partner search', error);
@@ -181,5 +173,5 @@ export const useWizardProfileSync = ({
     return () => {
       isMounted = false;
     };
-  }, [editProfileId, isEditMode, routeParams?.card?.phone]);
+  }, [isEditMode]);
 };

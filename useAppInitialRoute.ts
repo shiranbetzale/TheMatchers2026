@@ -4,7 +4,6 @@ import BootSplash from 'react-native-bootsplash';
 
 import {
   getSessionRole,
-  getSessionUser,
   isSessionValid,
   subscribeSessionChanges,
 } from './src/services/session';
@@ -16,19 +15,16 @@ import {
   setMonitoringUser,
 } from './src/services/monitoring';
 import {Route} from './navigationRef';
+import {getHomeRouteName} from './src/services/postLoginRoute';
 
 export const useAppInitialRoute = () => {
   const [initialRoute, setInitialRoute] = useState<Route | null>(null);
   const [sessionVersion, setSessionVersion] = useState(0);
 
   const setupMonitoringUser = useCallback(async () => {
-    const [role, user] = await Promise.all([getSessionRole(), getSessionUser()]);
+    const role = await getSessionRole();
 
-    await setMonitoringUser({
-      id: user?.id,
-      phone: user?.phone,
-      role: role || undefined,
-    });
+    await setMonitoringUser({role: role || undefined});
   }, []);
 
   const resolveInitialRoute = useCallback(async (): Promise<Route> => {
@@ -49,7 +45,7 @@ export const useAppInitialRoute = () => {
       return 'Login';
     }
 
-    return sessionRole === 'user' ? 'Wizard' : 'MainScreen';
+    return getHomeRouteName(sessionRole);
   }, [setupMonitoringUser]);
 
   useEffect(() => {
@@ -80,24 +76,33 @@ export const useAppInitialRoute = () => {
       });
   }, []);
 
-  useEffect(
-    () =>
-      subscribeSessionChanges(() => {
-        setupMonitoringUser();
-        resolveInitialRoute()
-          .then(nextRoute => {
-            setInitialRoute(nextRoute);
-            setSessionVersion(version => version + 1);
-          })
-          .catch(error => {
-            console.warn('Failed to refresh navigation session state', error);
-            recordAppError(error, 'Failed to refresh navigation session state');
-            setInitialRoute('Login');
-            setSessionVersion(version => version + 1);
-          });
-      }),
-    [resolveInitialRoute, setupMonitoringUser],
-  );
+  useEffect(() => {
+    // Session changes can arrive faster than their route lookups finish. Only
+    // the newest lookup may set the route, so an older one cannot overwrite it.
+    let latestTicket = 0;
+
+    return subscribeSessionChanges(() => {
+      const ticket = ++latestTicket;
+      setupMonitoringUser();
+      resolveInitialRoute()
+        .then(nextRoute => {
+          if (ticket !== latestTicket) {
+            return;
+          }
+          setInitialRoute(nextRoute);
+          setSessionVersion(version => version + 1);
+        })
+        .catch(error => {
+          if (ticket !== latestTicket) {
+            return;
+          }
+          console.warn('Failed to refresh navigation session state', error);
+          recordAppError(error, 'Failed to refresh navigation session state');
+          setInitialRoute('Login');
+          setSessionVersion(version => version + 1);
+        });
+    });
+  }, [resolveInitialRoute, setupMonitoringUser]);
 
   return {initialRoute, sessionVersion};
 };

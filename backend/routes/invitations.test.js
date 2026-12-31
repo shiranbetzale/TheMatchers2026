@@ -4,6 +4,7 @@ const {createTestApp, createAuthedUser} = require('../testUtils/testApp');
 const request = require('supertest');
 const User = require('../models/User');
 const Invitation = require('../models/Invitation');
+const Profile = require('../models/Profile');
 const invitationsRouter = require('./invitations');
 
 const app = createTestApp('/api/invitations', invitationsRouter);
@@ -31,7 +32,7 @@ describe('POST /api/invitations', () => {
       status: 'pending',
       assignedMatchmaker: user.id,
     });
-    expect(response.body.invitation.code).toHaveLength(8);
+    expect(response.body.invitation.code).toMatch(/^[0-9a-f]{32}$/);
   });
 });
 
@@ -102,6 +103,115 @@ describe('POST /api/invitations/claim', () => {
       code: 'DOESNOTEXIST',
       fullName: 'מועמד',
       phone: '0500000093',
+    });
+
+    expect(response.status).toBe(400);
+  });
+
+  test('rejects an expired code and creates no profile', async () => {
+    const {user} = await createAuthedUser(User, {role: 'matchmaker'});
+    await Invitation.create({
+      code: 'a'.repeat(32),
+      assignedMatchmaker: user.id,
+      expiresAt: new Date(Date.now() - 1000),
+    });
+
+    const response = await request(app).post('/api/invitations/claim').send({
+      code: 'a'.repeat(32),
+      fullName: 'מועמד שפג',
+      phone: '0500000094',
+    });
+
+    expect(response.status).toBe(400);
+    expect((await Profile.find({})).length).toBe(0);
+  });
+
+  test('two simultaneous claims of one code create exactly one profile', async () => {
+    const {user} = await createAuthedUser(User, {role: 'matchmaker'});
+    await Invitation.create({
+      code: 'b'.repeat(32),
+      assignedMatchmaker: user.id,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    });
+
+    const claim = (name, phone) =>
+      request(app).post('/api/invitations/claim').send({
+        code: 'b'.repeat(32),
+        fullName: name,
+        phone,
+      });
+
+    const [first, second] = await Promise.all([
+      claim('מועמד ראשון', '0500000095'),
+      claim('מועמד שני', '0500000096'),
+    ]);
+
+    expect([first.status, second.status].sort()).toEqual([201, 400]);
+    expect((await Profile.find({})).length).toBe(1);
+  });
+
+  test('a claim whose lease ended can be taken over, but not one still in progress', async () => {
+    const {user} = await createAuthedUser(User, {role: 'matchmaker'});
+    await Invitation.create({
+      code: 'c'.repeat(32),
+      assignedMatchmaker: user.id,
+      status: 'claiming',
+      claimToken: 'stale',
+      claimLeaseUntil: new Date(Date.now() - 1000),
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    });
+
+    const response = await request(app).post('/api/invitations/claim').send({
+      code: 'c'.repeat(32),
+      fullName: 'מועמד מהחזקה',
+      phone: '0500000097',
+    });
+
+    expect(response.status).toBe(201);
+    const invitation = await Invitation.findOne({code: 'c'.repeat(32)});
+    expect(invitation.status).toBe('claimed');
+  });
+
+  test('a claim still holding its lease blocks another claim', async () => {
+    const {user} = await createAuthedUser(User, {role: 'matchmaker'});
+    await Invitation.create({
+      code: 'd'.repeat(32),
+      assignedMatchmaker: user.id,
+      status: 'claiming',
+      claimToken: 'active',
+      claimLeaseUntil: new Date(Date.now() + 60 * 1000),
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    });
+
+    const response = await request(app).post('/api/invitations/claim').send({
+      code: 'd'.repeat(32),
+      fullName: 'מועמד חסום',
+      phone: '0500000098',
+    });
+
+    expect(response.status).toBe(400);
+  });
+
+  test('repeated claim attempts for one code are rate limited', async () => {
+    const statuses = [];
+    for (let attempt = 0; attempt < 11; attempt += 1) {
+      const response = await request(app).post('/api/invitations/claim').send({
+        code: 'e'.repeat(32),
+        fullName: 'מועמד',
+        phone: '0500000099',
+      });
+      statuses.push(response.status);
+    }
+
+    expect(statuses.slice(0, 10).every(status => status === 400)).toBe(true);
+    expect(statuses[10]).toBe(429);
+  });
+
+  test('a code shorter than the minimum is refused without a lookup', async () => {
+    const response = await request(app).post('/api/invitations/claim').send({
+      code: 'abc',
+      fullName: 'מועמד',
+      phone: '0500000089',
     });
 
     expect(response.status).toBe(400);

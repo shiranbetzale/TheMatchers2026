@@ -6,6 +6,7 @@ import relationshipModalStyles from './relationshipModal';
 import partnerSearchStyles from './partnerSearch';
 import buttonStyles from './buttons';
 import progressStyles from './progress';
+import permissionConsentStyles from './permissionConsent';
 
 export const styles = {
   ...SharedStyles,
@@ -16,4 +17,5 @@ export const styles = {
   ...partnerSearchStyles,
   ...buttonStyles,
   ...progressStyles,
+  ...permissionConsentStyles,
 };

@@ -15,11 +15,7 @@ describe('CustomText', () => {
 
   it('applies fontType style', async () => {
     const {getByText} = await render(<CustomText text="title" fontType="title" />);
-    const node = getByText('title');
-    const flatStyle = [].concat(node.props.style).flat(Infinity);
-    expect(flatStyle.some(style => style?.fontFamily === 'Birzia-Bold')).toBe(
-      true,
-    );
+    expect(getByText('title')).toHaveStyle({fontFamily: 'Birzia-Bold'});
   });
 
   it('passes through additional text props', async () => {
@@ -33,7 +29,6 @@ describe('CustomText', () => {
     const {getByText} = await render(
       <CustomText text="styled" customStyle={{marginTop: 10}} />,
     );
-    const flatStyle = [].concat(getByText('styled').props.style).flat(Infinity);
-    expect(flatStyle.some(style => style?.marginTop === 10)).toBe(true);
+    expect(getByText('styled')).toHaveStyle({marginTop: 10});
   });
 });

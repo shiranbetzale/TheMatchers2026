@@ -40,3 +40,8 @@ export const getDrawerIcon = (routeName: string) => {
       return <MenuIcon {...iconProps} />;
   }
 };
+
+// A contact request counts as unhandled until an admin marks it as handled.
+export const countUnhandledContactRequests = (
+  requests: {status?: string}[] | undefined,
+) => (requests ?? []).filter(request => request.status !== 'handled').length;

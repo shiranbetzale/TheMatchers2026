@@ -34,6 +34,9 @@ const ArchiveCardItem = ({
   onRestore,
   onDelete,
 }: ArchiveCardItemProps) => {
+  const {relationshipStatus} = card;
+  const hasPartnerStatus =
+    relationshipStatus === 'engaged' || relationshipStatus === 'married';
   const canManageCard =
     sessionRole === 'admin' ||
     (sessionRole === 'matchmaker' &&
@@ -55,33 +58,24 @@ const ArchiveCardItem = ({
           ]}
         />
 
-        <View
-          style={[
-            styles.badgesRow,
-            isRTL ? styles.badgesRowRtl : styles.badgesRowLtr,
-          ]}>
-          {card.relationshipStatus && card.partnerOutsideApp && (
+        {hasPartnerStatus && (
+          <View
+            style={[
+              styles.badgesRow,
+              isRTL ? styles.badgesRowRtl : styles.badgesRowLtr,
+            ]}>
             <CustomText
-              text="partnerOutsideApp"
-              customStyle={styles.externalPartnerBadge}
+              text={card.partnerOutsideApp ? 'partnerOutsideApp' : 'matchedThroughApp'}
+              customStyle={
+                card.partnerOutsideApp ? styles.externalPartnerBadge : styles.appMatchBadge
+              }
             />
-          )}
-
-          {card.relationshipStatus && !card.partnerOutsideApp && (
             <CustomText
-              text="matchedThroughApp"
-              customStyle={styles.appMatchBadge}
+              text={getRelationshipStatusTextKey(relationshipStatus, card.gender)}
+              customStyle={styles.relationshipBadge}
             />
-          )}
-
-          <CustomText
-            text={getRelationshipStatusTextKey(
-              card.relationshipStatus,
-              card.gender,
-            )}
-            customStyle={styles.relationshipBadge}
-          />
-        </View>
+          </View>
+        )}
       </View>
 
       <MatchCard

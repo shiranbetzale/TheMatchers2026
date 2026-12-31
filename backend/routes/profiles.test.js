@@ -1,5 +1,5 @@
 const {resetFakeFirestore} = require('../testUtils/mockFirebaseConfig');
-const {createTestApp, createAuthedUser} = require('../testUtils/testApp');
+const {createTestApp, createAuthedUser, createCandidateSession} = require('../testUtils/testApp');
 
 jest.mock('../services/pushNotifications', () => ({
   notifyProfileCreated: jest.fn(async () => ({successCount: 1, failureCount: 0})),
@@ -80,16 +80,45 @@ describe('POST /api/profiles', () => {
     expect(notifyProfileCreated).toHaveBeenCalledTimes(1);
   });
 
-  test('a candidate user is not auto-assigned a matchmaker', async () => {
-    const {token} = await createAuthedUser(User, {role: 'user'});
+  test('a candidate account is assigned to the matchmaker of its verified session', async () => {
+    const matchmaker = await createAuthedUser(User, {
+      role: 'matchmaker',
+      phone: '0500000070',
+      email: 'matchmaker-session@example.test',
+    });
+    const session = await createCandidateSession(User, {matchmaker, phone: '0500000080'});
+
+    const response = await request(app)
+      .post('/api/profiles')
+      .set('Authorization', `Bearer ${session.token}`)
+      .send({
+        ...candidate('מועמד עצמאי', '0500000011', 'female'),
+        candidatePermissionConfirmed: true,
+        // Client-sent matchmaker details are ignored.
+        assignedMatchmaker: 'someone-else',
+        matcherPhone: '0509999999',
+      });
+
+    expect(response.status).toBe(201);
+    expect(response.body.profile.assignedMatchmaker).toBe(String(matchmaker.user.id));
+    expect(response.body.profile.matcherPhone).toBe('0500000070');
+    expect(response.body.profile.ownerUserId).toBe('candidate-0500000080');
+  });
+
+  test('a login account without a matchmaker link cannot add a candidate', async () => {
+    const {token} = await createAuthedUser(User, {role: 'user', phone: '0500000090'});
 
     const response = await request(app)
       .post('/api/profiles')
       .set('Authorization', `Bearer ${token}`)
-      .send(candidate('מועמד עצמאי', '0500000011', 'female'));
+      .send({
+        ...candidate('מועמד ללא שדכן', '0500000011', 'female'),
+        candidatePermissionConfirmed: true,
+      });
 
-    expect(response.status).toBe(201);
-    expect(response.body.profile.assignedMatchmaker).toBe('');
+    expect(response.status).toBe(403);
+    expect(response.body.error).toBe('matchmaker_link_required');
+    expect(await Profile.find({fullName: 'מועמד ללא שדכן'})).toHaveLength(0);
   });
 });
 

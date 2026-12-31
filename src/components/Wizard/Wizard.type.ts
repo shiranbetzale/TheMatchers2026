@@ -10,6 +10,9 @@ export type WizardStepComponentProps = {
   onChangeMany: (values: WizardFormValues) => void;
   headerAction?: ReactNode;
   isRestoring?: boolean;
+  isEditMode?: boolean;
+  // Only matchmakers and admins may check whether a candidate already exists.
+  canCheckDuplicates?: boolean;
 };
 
 export type WizardStep = {

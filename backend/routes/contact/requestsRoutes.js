@@ -1,9 +1,11 @@
 const {getFirestore} = require('../../config/firebase');
 const {requireAuth} = require('../../middleware/auth');
 const {normalizeContactRequest} = require('./helpers');
+const {redactForLog} = require('../../services/logRedaction');
+const {publicServerError} = require('../../middleware/errorHandler');
 
 function requestsRoutes(router) {
-  router.get('/requests', requireAuth(['admin']), async (_req, res) => {
+  router.get('/requests', requireAuth(['admin']), async (_req, res, next) => {
     try {
       const snapshot = await getFirestore()
         .collection('contactRequests')
@@ -15,19 +17,13 @@ function requestsRoutes(router) {
         requests: snapshot.docs.map(normalizeContactRequest),
       });
     } catch (err) {
-      console.error('[contact] requests list failed', {
-        message: err?.message,
-        code: err?.code,
-      });
+      console.error('[contact] requests list failed', redactForLog(err));
 
-      res.status(500).json({
-        error: 'contact_requests_failed',
-        message: err?.message || 'Failed to load contact requests',
-      });
+      next(publicServerError('contact_requests_failed', 'Failed to load contact requests'));
     }
   });
 
-  router.patch('/requests/:id', requireAuth(['admin']), async (req, res) => {
+  router.patch('/requests/:id', requireAuth(['admin']), async (req, res, next) => {
     try {
       const action = String(req.body?.action || '').trim();
 
@@ -72,15 +68,11 @@ function requestsRoutes(router) {
         request: normalizeContactRequest(updatedSnapshot),
       });
     } catch (err) {
-      console.error('[contact] request update failed', {
-        message: err?.message,
-        code: err?.code,
-      });
+      console.error('[contact] request update failed', redactForLog(err));
 
-      res.status(500).json({
-        error: 'contact_request_update_failed',
-        message: err?.message || 'Failed to update contact request',
-      });
+      next(
+        publicServerError('contact_request_update_failed', 'Failed to update contact request'),
+      );
     }
   });
 }

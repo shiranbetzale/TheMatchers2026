@@ -1,3 +1,4 @@
+const {getFirestore} = require('../../config/firebase');
 const FirestoreQuery = require('./FirestoreQuery');
 const {sanitizeData, normalizeValue, toMillis, createDuplicateError, isMatch} = require('./utils');
 
@@ -57,6 +58,102 @@ function createCrudStatics(options) {
       await ref.set(nextData, {merge: true});
       Object.assign(document, nextData, {_id: ref.id});
       return document;
+    },
+
+    // Updates existing documents and deletes others in ONE Firestore batch, so
+    // either every change is applied or none is. `batch.update` fails for a
+    // missing document, which fails the whole batch. Documents are never
+    // created here: only `create()` creates them.
+    async _writeDocuments({saves = [], removes = []} = {}) {
+      const now = new Date();
+      const batch = getFirestore().batch();
+      const written = saves.map(document => {
+        const data = sanitizeData({...document});
+        delete data.constructorModel;
+
+        const id = data._id;
+        delete data._id;
+
+        if (!id) {
+          throw new Error('_writeDocuments only updates existing documents');
+        }
+
+        const nextData = {...data, updatedAt: now};
+        batch.update(this.collection.doc(String(id)), nextData);
+        return {document, nextData, id: String(id)};
+      });
+
+      removes.forEach(id => {
+        batch.delete(this.collection.doc(String(id)));
+      });
+
+      await batch.commit();
+
+      written.forEach(({document, nextData, id}) => {
+        Object.assign(document, nextData, {_id: id});
+      });
+      return saves;
+    },
+
+    // Conditional, field-level write for a request that loaded its documents.
+    // Inside one transaction every document is read and its updatedAt compared
+    // with the version the request loaded. Only when all of them match are the
+    // changes written. A mismatch is refused (409 profile_changed) and nothing
+    // is written. Only the listed fields are written, never the whole document.
+    // `stages` are extra writes that must commit with these documents. Each one
+    // is `async transaction => apply`: it reads inside the transaction, and
+    // apply() writes after every read is done.
+    async _writeVersionedDocuments({patches = [], removes = [], stages = []} = {}) {
+      const now = new Date();
+      const db = getFirestore();
+
+      const conflict = () =>
+        Object.assign(
+          new Error('The record was changed by someone else. Reload and try again.'),
+          {
+            status: 409,
+            code: 'profile_changed',
+            publicCode: 'profile_changed',
+            publicMessage: 'The record was changed by someone else. Reload and try again.',
+          },
+        );
+
+      await db.runTransaction(async transaction => {
+        const targets = [
+          ...patches.map(patch => ({...patch, kind: 'patch'})),
+          ...removes.map(remove => ({...remove, kind: 'remove'})),
+        ];
+        const snapshots = [];
+
+        for (const target of targets) {
+          const ref = this.collection.doc(String(target.id));
+          const snapshot = await transaction.get(ref);
+
+          if (!snapshot.exists) {
+            throw conflict();
+          }
+
+          if (toMillis(snapshot.data()?.updatedAt) !== toMillis(target.expectedUpdatedAt)) {
+            throw conflict();
+          }
+
+          snapshots.push({ref, target});
+        }
+
+        const applyStages = [];
+        for (const stage of stages) {
+          applyStages.push(await stage(transaction));
+        }
+
+        snapshots.forEach(({ref, target}) => {
+          if (target.kind === 'patch') {
+            transaction.update(ref, {...sanitizeData(target.changes), updatedAt: now});
+          } else {
+            transaction.delete(ref);
+          }
+        });
+        applyStages.forEach(apply => apply());
+      });
     },
 
     async create(data) {

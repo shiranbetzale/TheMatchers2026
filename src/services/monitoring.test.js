@@ -58,23 +58,42 @@ describe('initializeMonitoring', () => {
 });
 
 describe('setMonitoringUser', () => {
-  test('sets the user id on both analytics and crashlytics', async () => {
-    await setMonitoringUser({id: 'user-1', role: 'admin'});
+  test('reports only the role, never the account id or phone', async () => {
+    await setMonitoringUser({id: 'candidate-0500000001', phone: '0500000001', role: 'admin'});
 
-    expect(mockAnalyticsInstance.setUserId).toHaveBeenCalledWith('user-1');
-    expect(mockCrashlyticsInstance.setUserId).toHaveBeenCalledWith('user-1');
     expect(mockAnalyticsInstance.setUserProperty).toHaveBeenCalledWith('role', 'admin');
     expect(mockCrashlyticsInstance.setAttribute).toHaveBeenCalledWith('role', 'admin');
+    const sent = JSON.stringify([
+      ...mockAnalyticsInstance.setUserId.mock.calls,
+      ...mockCrashlyticsInstance.setUserId.mock.calls,
+    ]);
+    expect(sent).not.toMatch(/candidate|0500000001/);
   });
 
-  test('falls back to phone when id is missing', async () => {
-    await setMonitoringUser({phone: '0500000001'});
-    expect(mockAnalyticsInstance.setUserId).toHaveBeenCalledWith('0500000001');
-  });
-
-  test('does nothing destructive when called with no user', async () => {
+  test('clears any previous user id when called with no user', async () => {
     await setMonitoringUser();
-    expect(mockAnalyticsInstance.setUserId).not.toHaveBeenCalled();
+
+    expect(mockAnalyticsInstance.setUserId).toHaveBeenCalledWith(null);
+    expect(mockCrashlyticsInstance.setUserId).toHaveBeenCalledWith('');
+    expect(mockAnalyticsInstance.setUserProperty).not.toHaveBeenCalled();
+  });
+});
+
+describe('privacy of analytics and crash reports', () => {
+  test('only approved values are forwarded for a known event', async () => {
+    await logAppEvent('candidate_saved', {candidate: 'call 0501234567', count: 2});
+
+    const [, params] = mockAnalyticsInstance.logEvent.mock.calls.at(-1);
+    expect(params).not.toHaveProperty('candidate');
+    expect(params.count).toBe(2);
+  });
+
+  test('crash reports carry a scrubbed message, not the raw text', () => {
+    recordAppError(new Error('upload failed for 0501234567'), 'save 0501234567');
+
+    const [reported] = mockCrashlyticsInstance.recordError.mock.calls.at(-1);
+    expect(reported.message).toBe('upload failed for [PHONE]');
+    expect(mockCrashlyticsInstance.log).toHaveBeenLastCalledWith('save [PHONE]');
   });
 });
 
@@ -119,5 +138,24 @@ describe('recordAppError', () => {
     recordAppError(error);
 
     expect(mockCrashlyticsInstance.recordError).toHaveBeenCalledWith(error);
+  });
+});
+
+describe('analytics allowlists', () => {
+  test('drops custom event names, screen names and unrecognized roles', async () => {
+    await logAppEvent('user supplied name', {method: 'password'});
+    await logScreenView('MainScreen/12345');
+    await setMonitoringUser({role: 'personal detail'});
+    expect(mockAnalyticsInstance.logEvent).not.toHaveBeenCalled();
+    expect(mockAnalyticsInstance.logScreenView).not.toHaveBeenCalled();
+    expect(mockAnalyticsInstance.setUserProperty).not.toHaveBeenCalled();
+  });
+
+  test('rejects free text, arbitrary numbers and environment overrides', async () => {
+    await logAppEvent('login_success', {method: 'Dana', app_environment: 'Dana', count: 2});
+    await logAppEvent('candidate_saved', {count: 501234567, method: 'voice', name: 'Dana'});
+    for (const [, params] of mockAnalyticsInstance.logEvent.mock.calls) {
+      expect(params).toEqual({app_environment: 'qa'});
+    }
   });
 });

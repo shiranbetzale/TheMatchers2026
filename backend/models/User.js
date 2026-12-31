@@ -1,6 +1,5 @@
-const crypto = require('crypto');
-const {Buffer} = require('buffer');
 const {createFirestoreModel} = require('./firestoreModel');
+const {hashPassword} = require('../routes/auth/passwordHash');
 
 const User = createFirestoreModel('users', {
   modelName: 'User',
@@ -11,25 +10,10 @@ const User = createFirestoreModel('users', {
   },
 });
 
-function hashPassword(password) {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const hash = crypto
-    .pbkdf2Sync(password, salt, 10000, 64, 'sha512')
-    .toString('hex');
-  return `${salt}:${hash}`;
-}
-
-User.prototype.setPassword = function setPassword(password) {
-  this.passwordHash = hashPassword(password);
-};
-
-User.prototype.verifyPassword = function verifyPassword(password) {
-  if (!this.passwordHash) return false;
-  const [salt, storedHash] = this.passwordHash.split(':');
-  const hash = crypto
-    .pbkdf2Sync(password, salt, 10000, 64, 'sha512')
-    .toString('hex');
-  return crypto.timingSafeEqual(Buffer.from(storedHash), Buffer.from(hash));
+// The single password hashing implementation lives in routes/auth/passwordHash.js.
+// Callers must await setPassword.
+User.prototype.setPassword = async function setPassword(password) {
+  this.passwordHash = await hashPassword(password);
 };
 
 module.exports = User;

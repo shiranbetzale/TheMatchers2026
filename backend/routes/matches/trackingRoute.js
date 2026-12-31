@@ -1,6 +1,13 @@
 const Match = require('../../models/Match');
+const {
+  applyMeetingChange,
+  isActiveMeeting,
+  findPairMatchId,
+  savePairMatch,
+} = require('../../services/meetingPairs');
 const {requireAuth} = require('../../middleware/auth');
-const {loadProfiles, ensureAccess, hasCompletedMeeting, serializeMatch} = require('./helpers');
+const {loadProfiles, ensureAccess, serializeMatch} = require('./helpers');
+const {isSettled} = require('../profiles/helpers');
 const {
   getMeetingDateTime,
   getMeetingSnapshot,
@@ -40,40 +47,54 @@ function trackingRoute(router) {
           throw error;
         }
 
-        let match = await Match.findOne({
-          candidate: candidate.id,
-          matchWith: matchWith.id,
-        });
-
-        if (!match) {
-          match = new Match({
-            candidate: candidate.id,
-            matchWith: matchWith.id,
-            owner: candidate.assignedMatchmaker || req.user.id,
-          });
-        }
-
-        if (req.body.offered === true) {
-          match.offered = true;
-          match.offeredAt = new Date();
-        }
-
         const hasMeetingUpdate = Object.prototype.hasOwnProperty.call(
           req.body,
           'meetingStatus',
         );
-        const previousMeetingSnapshot = getMeetingSnapshot(match);
 
-        if (hasMeetingUpdate) {
-          const isBusy = req.body.meetingStatus === 'busy';
-          match.meetingStatus = isBusy ? 'busy' : 'available';
-          match.meetingDate = isBusy ? req.body.meetingDate || '' : '';
-          match.meetingTime = isBusy ? req.body.meetingTime || '' : '';
-          match.meetingLocation = isBusy ? req.body.meetingLocation || '' : '';
-          match.met = hasCompletedMeeting(match);
+        if (
+          req.body.meetingStatus === 'busy' &&
+          (isSettled(candidate) || isSettled(matchWith))
+        ) {
+          const error = new Error('An engaged or archived candidate cannot be scheduled');
+          error.status = 409;
+          error.code = 'candidate_unavailable';
+          throw error;
         }
 
-        await match.save();
+        // The pair's one match record is read and written in one transaction,
+        // shared with profile meeting saves, so it is never duplicated.
+        const existingId = await findPairMatchId(candidate.id, matchWith.id);
+        const {id, previous} = await savePairMatch({
+          candidateId: candidate.id,
+          matchWithId: matchWith.id,
+          owner: candidate.assignedMatchmaker || req.user.id,
+          existingId,
+          mutate: record => {
+            if (req.body.offered === true) {
+              record.offered = true;
+              record.offeredAt = new Date();
+            }
+
+            if (hasMeetingUpdate) {
+              applyMeetingChange(
+                record,
+                {
+                  status: req.body.meetingStatus,
+                  date: req.body.meetingDate,
+                  time: req.body.meetingTime,
+                  location: req.body.meetingLocation,
+                },
+                {actorId: req.user.id, reschedule: req.body.reschedule === true},
+              );
+            }
+
+            return record;
+          },
+        });
+
+        const match = await Match.findById(id);
+        const previousMeetingSnapshot = getMeetingSnapshot(previous || {});
 
         const isMeetingScheduledNow =
           hasMeetingUpdate &&
@@ -82,18 +103,18 @@ function trackingRoute(router) {
           Boolean(getMeetingDateTime(match));
 
         if (isMeetingScheduledNow) {
-          // Participants are the two profiles; the view names the other one.
           await sendMeetingScheduledNotification(
             {
               id: candidate.id,
               fullName: candidate.fullName,
-              partnerName: matchWith.fullName,
+              name: candidate.name,
               meetingStatus: match.meetingStatus,
               meetingDate: match.meetingDate,
               meetingTime: match.meetingTime,
               meetingLocation: match.meetingLocation,
             },
             [candidate, matchWith],
+            isActiveMeeting(previous),
           );
         }
 

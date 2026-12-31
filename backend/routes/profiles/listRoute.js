@@ -6,13 +6,15 @@ const {enrichProfilesWithMatcher} = require('./enrichment');
 function listRoute(router) {
   router.get(
     '/',
-    requireAuth(['admin', 'matchmaker']),
+    requireAuth(['admin', 'matchmaker', 'user']),
     async (req, res, next) => {
       try {
         const {status, scope} = req.query;
         const query = {};
 
-        if (scope === 'mine') {
+        if (req.user.role === 'user') {
+          query.ownerUserId = String(req.user.id);
+        } else if (scope === 'mine') {
           query.assignedMatchmaker = req.user.id;
         }
 

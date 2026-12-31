@@ -5,7 +5,9 @@ import detailsFormArray from '../../utils/DetailsFormFields';
 import {FormField, Option} from '../../utils/FormFields.type';
 import {getVisibleOptions, isRequiredFormField} from '../../utils/formCompletion';
 import {calculateAge, formatHebrewDate} from '../../utils/generalFunction';
+import {useLanguage} from '../../utils/LanguageProvider';
 import {getRestoreStatusOptions} from './restoreStatusOptions';
+import {useDuplicateCandidateCheck} from './useDuplicateCandidateCheck';
 import {useStep1DraftSync} from './useStep1DraftSync';
 import {useStep1Sections} from './useStep1Sections';
 
@@ -17,9 +19,19 @@ const Step1Screen = (props: WizardStepComponentProps) => {
     onChangeMany,
     headerAction,
     isRestoring = false,
+    isEditMode = false,
+    canCheckDuplicates = false,
   } = props;
 
-  useStep1DraftSync({values, onChange, onChangeMany});
+  useStep1DraftSync({values, onChange, onChangeMany, isEnabled: !isEditMode});
+
+  const {t} = useLanguage();
+  // Warns on the phone field when this candidate is already in the system.
+  const isDuplicateCandidate = useDuplicateCandidateCheck({
+    fullName: String(values.fullName ?? ''),
+    phone: String(values.phone ?? ''),
+    isEnabled: !isEditMode && canCheckDuplicates,
+  });
 
   const getStatusOptionsForField = (
     field: FormField,
@@ -39,7 +51,11 @@ const Step1Screen = (props: WizardStepComponentProps) => {
         data: section.data.map(field => ({
           ...field,
           isRequired: isRequiredFormField(field),
-          errorText: fieldErrors[field.id],
+          errorText:
+            fieldErrors[field.id] ??
+            (field.id === 'phone' && isDuplicateCandidate
+              ? t('candidateAlreadyExists')
+              : undefined),
           options: getStatusOptionsForField(
             field,
             getVisibleOptions(field, values, detailsFormArray),

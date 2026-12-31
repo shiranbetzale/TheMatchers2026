@@ -10,6 +10,16 @@ const LOCAL_API_URL =
 
 const configuredEnv = process.env.APP_ENV;
 
+// A release bundle must name its environment. It never falls back to QA or
+// PROD: a missing or unknown value stops the app at start, instead of pointing
+// a production build at the QA backend. Development builds keep the QA default.
+const RELEASE_ENVS = ['qa', 'prod'];
+if (!__DEV__ && !RELEASE_ENVS.includes(String(configuredEnv))) {
+  throw new Error(
+    `APP_ENV must be "qa" or "prod" in a release build (got "${configuredEnv ?? ''}").`,
+  );
+}
+
 export const APP_ENV: AppEnvironment =
   configuredEnv === 'prod' || configuredEnv === 'local'
     ? configuredEnv

@@ -22,7 +22,7 @@ const app = createTestApp('/api/profiles', profilesRouter);
 
 const meeting = {
   meetingStatus: 'busy',
-  meetingDate: '2026-02-10',
+  meetingDate: '2099-02-10',
   meetingTime: '19:00',
   meetingLocation: 'בית קפה',
 };
@@ -69,6 +69,8 @@ describe('meeting scheduled notifications', () => {
     expect(notifyMeetingScheduled).toHaveBeenCalledWith(
       expect.objectContaining({id: male.id, meetingTime: '19:00'}),
       ['fake-token'],
+      expect.objectContaining({id: female.id}),
+      false,
     );
     // Recipients: both participants' app accounts plus the assigned matchmaker.
     const userIds = getUserTokens.mock.calls[0][0];
@@ -101,18 +103,30 @@ describe('meeting scheduled notifications', () => {
     await request(app)
       .put(`/api/profiles/${male.id}`)
       .set('Authorization', `Bearer ${token}`)
-      .send({...meeting, meetingTime: '20:30'});
+      .send({...meeting, meetingTime: '20:30', reschedule: true});
 
     expect(notifyMeetingScheduled).toHaveBeenCalledTimes(2);
+    expect(notifyMeetingScheduled).toHaveBeenLastCalledWith(
+      expect.objectContaining({meetingTime: '20:30'}), ['fake-token'],
+      expect.objectContaining({id: female.id}), true,
+    );
   });
 
   test('does not notify when the meeting is cleared', async () => {
-    const {token, male} = await setupCouple();
+    const {token, male, female} = await setupCouple();
+    await request(app)
+      .put(`/api/profiles/${male.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({...meeting, partnerProfileId: female.id, partnerName: female.fullName})
+      .expect(200);
+    expect(notifyMeetingScheduled).toHaveBeenCalledTimes(1);
+    notifyMeetingScheduled.mockClear();
 
     await request(app)
       .put(`/api/profiles/${male.id}`)
       .set('Authorization', `Bearer ${token}`)
-      .send({meetingStatus: 'available', meetingDate: '', meetingTime: '', meetingLocation: ''});
+      .send({meetingStatus: 'available', meetingDate: '', meetingTime: '', meetingLocation: ''})
+      .expect(200);
 
     expect(notifyMeetingScheduled).not.toHaveBeenCalled();
   });

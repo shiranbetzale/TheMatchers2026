@@ -1,6 +1,7 @@
 const Match = require('../../models/Match');
 const {requireAuth} = require('../../middleware/auth');
 const {notifyRelationshipStatus} = require('../../services/pushNotifications');
+const {redactForLog} = require('../../services/logRedaction');
 
 function statusRoute(router) {
   router.patch('/:id/status', requireAuth(['admin', 'matchmaker']), async (req, res, next) => {
@@ -35,7 +36,7 @@ function statusRoute(router) {
         (status === 'engaged' || status === 'married')
       ) {
         notifyRelationshipStatus(match, status).catch(error => {
-          console.warn('Failed to send relationship-status push notification', error);
+          console.warn('Failed to send relationship-status push notification', redactForLog(error));
         });
       }
 

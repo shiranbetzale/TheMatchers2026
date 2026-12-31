@@ -1,10 +1,33 @@
 import {FirebaseAuthTypes} from '@react-native-firebase/auth';
-import api, {setApiAuthToken} from '../api';
-import {AUTH_REQUEST_TIMEOUT_MS, isE2ECandidate, isStoreReviewCandidate} from './constants';
-import {createE2ECandidateResponse} from './candidateE2E';
-import {verifyCandidateFallbackCode} from './candidateCodeEndpoints';
-import {CandidateVerifyResponse} from './types';
+import api from '../api';
+import {AUTH_REQUEST_TIMEOUT_MS} from './constants';
+import {CandidateCodeArgs, CandidateVerifyResponse} from './types';
+import {saveSession} from '../session';
 
+const VERIFY_PATH = '/auth/candidate/verify-firebase';
+
+const finishVerification = async (
+  body: Omit<CandidateCodeArgs, 'code'> & {firebaseIdToken: string},
+) => {
+  const {data} = await api.post<CandidateVerifyResponse>(VERIFY_PATH, body, {
+    skipAuthToken: true,
+    timeout: AUTH_REQUEST_TIMEOUT_MS,
+  });
+
+  if (data.user?.role !== 'user') {
+    throw new Error('invalid_candidate_session');
+  }
+  await saveSession({
+    token: data.token,
+    user: data.user,
+    expiresAt: data.expiresAt,
+    revocationCredential: data.revocationCredential,
+  });
+  return data;
+};
+
+// Confirms the SMS code with Firebase, then exchanges the Firebase ID token
+// for a backend session. The backend checks that the token's phone matches.
 export const verifyCandidateCode = async ({
   confirmation,
   phone,
@@ -24,35 +47,10 @@ export const verifyCandidateCode = async ({
     throw error;
   }
 
-  if (isE2ECandidate(phone, matchmakerPhone)) {
-    const response = createE2ECandidateResponse(phone, matchmakerPhone);
-    await setApiAuthToken(response.token);
-    return response;
-  }
-
-  if (isStoreReviewCandidate(phone, matchmakerPhone)) {
-    return verifyCandidateFallbackCode({
-      phone,
-      matchmakerPhone,
-      code,
-    });
-  }
-
   const firebaseIdToken = await credential.user.getIdToken(true);
-  const response = await api.post<CandidateVerifyResponse>(
-    '/auth/candidate/verify-firebase',
-    {
-      phone,
-      matchmakerPhone,
-      firebaseIdToken,
-    },
-    {
-      skipAuthToken: true,
-      timeout: AUTH_REQUEST_TIMEOUT_MS,
-    },
-  );
-
-  await setApiAuthToken(response.data.token);
-
-  return response.data;
+  return finishVerification({
+    phone,
+    matchmakerPhone,
+    firebaseIdToken,
+  });
 };

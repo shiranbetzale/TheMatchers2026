@@ -1,9 +1,38 @@
 const Profile = require('../../models/Profile');
 const {requireAuth} = require('../../middleware/auth');
-const {assertProfileAccess} = require('./helpers');
+const {
+  assertProfileAccess,
+  assertCanLinkPartner,
+  assertCanEditPersonalFields,
+  assertNoDuplicateCandidate,
+  lockCandidate,
+  resolveActiveMatchmaker,
+  isSettled,
+} = require('./helpers');
+const {
+  applyMeetingChange,
+  isActiveMeeting,
+  findPairMatchId,
+  meetingFieldsFor,
+  stagePairMatch,
+} = require('../../services/meetingPairs');
+const {hasCompletedMeeting} = require('../matches/helpers');
+const {pickProfileFields} = require('./fields');
+const {
+  assertOwnedImageReferences,
+  deleteUnreferencedImages,
+  refsOf,
+} = require('../../services/profileImages');
+const {redactForLog} = require('../../services/logRedaction');
 const {enrichProfilesWithMatcher} = require('./enrichment');
-const {resolvePartnerProfile, syncPartnerRelationship, syncPartnerMeeting} = require('./partnerSync');
+const {
+  resolvePartnerProfile,
+  syncPartnerRelationship,
+  syncPartnerMeeting,
+  unlinkPartner,
+} = require('./partnerSync');
 const {notifyRelationshipStatusOnce} = require('./notifications');
+const {ProfileWriteSet} = require('./writeSet');
 const {
   getMeetingDateTime,
   getMeetingSnapshot,
@@ -13,30 +42,145 @@ const {sendMeetingScheduledNotification} = require('../../services/meetingRemind
 function updateRoute(router) {
   router.put(
     '/:id',
-    requireAuth(['admin', 'matchmaker']),
+    requireAuth(['admin', 'matchmaker', 'user']),
     async (req, res, next) => {
+      let releaseCandidate = null;
       try {
-        const profile = await Profile.findById(req.params.id);
+        // The document written is always the one named by the route, and only
+        // after the caller has been checked against it.
+        const writes = new ProfileWriteSet();
+        const found = await Profile.findById(req.params.id);
 
-        assertProfileAccess(req.user, profile);
+        assertProfileAccess(req.user, found);
+        const profile = writes.register(found);
+        const context = {user: req.user, writes};
 
         const previousRelationshipStatus = String(
           profile.relationshipStatus || '',
         );
+        const wasArchived = profile.status === 'archived';
+        const previousPartnerId = String(profile.partnerProfileId || '');
         const hasMeetingUpdate =
           Object.prototype.hasOwnProperty.call(req.body, 'meetingDate') ||
           Object.prototype.hasOwnProperty.call(req.body, 'meetingTime') ||
           Object.prototype.hasOwnProperty.call(req.body, 'meetingStatus');
-        const previousMeetingPartner = hasMeetingUpdate
-          ? await resolvePartnerProfile(profile)
-          : null;
+        context.meeting = hasMeetingUpdate;
+        // Only a partner that is linked back can be changed or released.
+        const previousMeetingPartner =
+          hasMeetingUpdate || previousPartnerId
+            ? await resolvePartnerProfile(profile, context, {linkedOnly: true})
+            : null;
+        // Read before any change is applied to the loaded documents.
+        const previousMeetingPartnerLinkedToMe =
+          Boolean(previousMeetingPartner) &&
+          String(previousMeetingPartner.partnerProfileId || '') ===
+            String(profile.id);
+        const previousMeeting = {
+          meetingStatus: profile.meetingStatus,
+          meetingDate: profile.meetingDate,
+          meetingTime: profile.meetingTime,
+          meetingLocation: profile.meetingLocation,
+        };
         const previousMeetingSnapshot = hasMeetingUpdate
           ? getMeetingSnapshot(profile)
           : null;
+        const reschedule = req.body?.reschedule === true;
 
-        Object.assign(profile, req.body);
+        // Only allowlisted fields are applied: no id, owner or bookkeeping.
+        const updates = pickProfileFields(req.body);
 
-        if (hasMeetingUpdate) {
+        if (req.user.role === 'user') {
+          // Account holders cannot reassign matchmakers or change matcher details.
+          delete updates.assignedMatchmaker;
+          delete updates.collaborationMatchmaker;
+          delete updates.matcherName;
+          delete updates.matcherPhone;
+          delete updates.matcherMail;
+        } else {
+          // Matcher details always come from the assigned matchmaker's account,
+          // never from the request. A new assignment or collaborator must be an
+          // active matchmaker or admin.
+          delete updates.matcherName;
+          delete updates.matcherPhone;
+          delete updates.matcherMail;
+
+          if (
+            'assignedMatchmaker' in updates &&
+            String(updates.assignedMatchmaker || '') !== String(profile.assignedMatchmaker || '')
+          ) {
+            const assigned = await resolveActiveMatchmaker(updates.assignedMatchmaker);
+            updates.assignedMatchmaker = String(assigned.id);
+            updates.matcherName = assigned.fullName || '';
+            updates.matcherPhone = assigned.phone || '';
+            updates.matcherMail = assigned.email || '';
+          } else {
+            delete updates.assignedMatchmaker;
+          }
+
+          if (updates.collaborationMatchmaker) {
+            const collaborator = await resolveActiveMatchmaker(updates.collaborationMatchmaker);
+            updates.collaborationMatchmaker = String(collaborator.id);
+          }
+        }
+
+        // Only a changed link is checked: an unchanged link is re-sent by the
+        // wizard on every edit, and a stale one must not block unrelated edits.
+        const isPartnerLinkChanged =
+          Boolean(updates.partnerProfileId) &&
+          String(updates.partnerProfileId) !==
+            String(profile.partnerProfileId || '');
+
+        if (isPartnerLinkChanged) {
+          const partner = await Profile.findById(
+            String(updates.partnerProfileId),
+          );
+          assertCanLinkPartner(req.user, profile, partner, {
+            forMeeting: schedulesMeeting(updates),
+          });
+        }
+
+        // Photos already on the profile may stay, and photos uploaded by this
+        // account may be added. Anything else is refused. The stored value is
+        // the canonical reference.
+        const previousRefs = refsOf(profile);
+
+        if ('images' in updates) {
+          updates.images = assertOwnedImageReferences({
+            urls: updates.images,
+            ownerId: req.user.id,
+            allowedUrls: profile.images,
+          });
+        }
+
+        // Personal details are checked against the stored profile before any
+        // field is applied, so a refused edit changes nothing.
+        assertCanEditPersonalFields(req.user, profile, updates);
+
+        // Renaming a candidate or changing their phone must not create a second
+        // copy of an existing candidate. Checked only when name or phone changes,
+        // so an unrelated edit of an older record is not blocked.
+        const identityChanged =
+          ('fullName' in updates && updates.fullName !== profile.fullName) ||
+          ('phone' in updates && updates.phone !== profile.phone);
+
+        if (identityChanged) {
+          const identity = {
+            fullName: 'fullName' in updates ? updates.fullName : profile.fullName,
+            phone: 'phone' in updates ? updates.phone : profile.phone,
+          };
+          // Held until the change is saved (released below).
+          releaseCandidate = await lockCandidate(identity);
+          await assertNoDuplicateCandidate(identity, {excludeId: profile.id});
+        }
+
+        const keptRefs = new Set(updates.images ?? previousRefs);
+        const removedRefs = previousRefs.filter(ref => !keptRefs.has(ref));
+
+        Object.assign(profile, updates);
+
+        // Reminders restart only when the meeting itself changes. A re-save of the
+        // same meeting keeps the reminders already sent.
+        if (hasMeetingUpdate && getMeetingSnapshot(profile) !== previousMeetingSnapshot) {
           profile.meetingReminderDayFor = '';
           profile.meetingReminderDaySentAt = undefined;
           profile.meetingReminderHourFor = '';
@@ -66,11 +210,87 @@ function updateRoute(router) {
           profile.relationshipNotifiedAt = undefined;
         }
 
-        await profile.save();
-        await syncPartnerRelationship(profile, relationshipStatus);
+        // A link ends when the candidate is restored or the relationship is
+        // cleared. Both sides are unlinked in the same batch.
+        const wasRelated =
+          previousRelationshipStatus === 'engaged' ||
+          previousRelationshipStatus === 'married';
+        // An explicit empty partnerProfileId also ends the link: clearing only
+        // this side would leave the partner pointing at a profile that no
+        // longer names it.
+        const clearsPartnerLink =
+          Object.prototype.hasOwnProperty.call(updates, 'partnerProfileId') &&
+          !updates.partnerProfileId;
+        const endsPartnerLink =
+          Boolean(previousPartnerId) &&
+          (clearsPartnerLink ||
+            (wasArchived && profile.status === 'active') ||
+            (wasRelated && !relationshipStatus));
+
+        if (endsPartnerLink) {
+          await unlinkPartner(profile, context, previousPartnerId);
+          profile.partnerProfileId = '';
+          profile.partnerName = '';
+          profile.partnerOutsideApp = false;
+          profile.collaborationMatchmaker = '';
+        } else if (
+          previousPartnerId &&
+          String(profile.partnerProfileId || '') !== previousPartnerId
+        ) {
+          // The partner was replaced by another profile. The old partner must
+          // not keep pointing at this profile.
+          await unlinkPartner(profile, context, previousPartnerId);
+        }
+
+        await syncPartnerRelationship(profile, relationshipStatus, context);
         const syncedMeetingPartner = hasMeetingUpdate
-          ? await syncPartnerMeeting(profile, previousMeetingPartner)
+          ? await syncPartnerMeeting(profile, previousMeetingPartner, context)
           : null;
+
+        // The edited profile, its partner, and the pair's match record are saved
+        // together, or not at all.
+        const currentPartnerId = String(profile.partnerProfileId || '');
+        const partnerReplaced =
+          Boolean(previousPartnerId) && previousPartnerId !== currentPartnerId;
+
+        if (hasMeetingUpdate && !partnerReplaced) {
+          // A change to the same partner's meeting must be an explicit
+          // reschedule. This is checked before anything is written.
+          applyMeetingChange({...previousMeeting}, profileMeetingRequest(profile), {
+            actorId: req.user.id,
+            reschedule,
+          });
+        }
+
+        if (partnerReplaced && !hasMeetingUpdate) {
+          // The meeting belonged to the partner that was replaced. It is
+          // released on both profiles, so no stale link is left behind.
+          if (wasBusy(previousMeeting)) {
+            Object.assign(profile, meetingFieldsFor({status: 'available'}));
+          }
+          if (previousMeetingPartnerLinkedToMe) {
+            Object.assign(previousMeetingPartner, meetingFieldsFor({status: 'available'}));
+          }
+        }
+
+        const meetingStages = await buildMeetingPairStages({
+          profile,
+          user: req.user,
+          reschedule,
+          hasMeetingUpdate,
+          partnerReplaced,
+          previousPartnerId,
+          partner: syncedMeetingPartner,
+        });
+        await writes.commit({stages: meetingStages});
+
+        // Photos this update dropped are deleted only after the change is saved,
+        // and only when no stored profile still uses them.
+        if (removedRefs.length) {
+          await deleteUnreferencedImages(removedRefs).catch(error => {
+            console.warn('Failed to remove dropped profile images', redactForLog(error));
+          });
+        }
 
         const isMeetingScheduledNow =
           hasMeetingUpdate &&
@@ -79,11 +299,12 @@ function updateRoute(router) {
           Boolean(getMeetingDateTime(profile));
 
         if (isMeetingScheduledNow) {
-          const meetingPartner = await resolvePartnerProfile(profile);
+          const meetingPartner = await resolvePartnerProfile(profile, context);
 
           await sendMeetingScheduledNotification(
             profile,
             meetingPartner ? [profile, meetingPartner] : [profile],
+            !partnerReplaced && isActiveMeeting(previousMeeting),
           );
         }
 
@@ -110,9 +331,95 @@ function updateRoute(router) {
         });
       } catch (error) {
         next(error);
+      } finally {
+        await releaseCandidate?.();
       }
     },
   );
+}
+
+// A meeting with a date and time, and no engagement in the same request.
+function schedulesMeeting(updates) {
+  return (
+    updates.meetingStatus === 'busy' &&
+    Boolean(updates.meetingDate) &&
+    Boolean(updates.meetingTime) &&
+    !isSettled(updates)
+  );
+}
+
+function profileMeetingRequest(profile) {
+  return {
+    status: profile.meetingStatus,
+    date: profile.meetingDate,
+    time: profile.meetingTime,
+    location: profile.meetingLocation,
+  };
+}
+
+function wasBusy(meeting) {
+  return String(meeting.meetingStatus || '') === 'busy';
+}
+
+// Each meeting write also updates the pair's single match record, in the same
+// transaction as the profiles. A replaced partner's pair is released, so the old
+// meeting is no longer associated with this candidate.
+async function buildMeetingPairStages({
+  profile,
+  user,
+  reschedule,
+  hasMeetingUpdate,
+  partnerReplaced,
+  previousPartnerId,
+  partner,
+}) {
+  const stages = [];
+  const owner = profile.assignedMatchmaker || user.id;
+
+  if (partnerReplaced && (await findPairMatchId(profile.id, previousPartnerId))) {
+    stages.push(
+      await pairStage({
+        candidateId: profile.id,
+        matchWithId: previousPartnerId,
+        owner,
+        actorId: user.id,
+        requested: {status: 'available'},
+        reschedule: false,
+      }),
+    );
+  }
+
+  if (hasMeetingUpdate && partner) {
+    stages.push(
+      await pairStage({
+        candidateId: profile.id,
+        matchWithId: partner.id,
+        owner,
+        actorId: user.id,
+        requested: profileMeetingRequest(profile),
+        reschedule,
+      }),
+    );
+  }
+
+  return stages;
+}
+
+// A stage for ProfileWriteSet.commit: the pair's existing record is found now,
+// and it is read and written inside the commit transaction.
+async function pairStage({candidateId, matchWithId, owner, actorId, requested, reschedule}) {
+  const existingId = await findPairMatchId(candidateId, matchWithId);
+
+  return async transaction => {
+    const staged = await stagePairMatch(transaction, {
+      candidateId,
+      matchWithId,
+      owner,
+      existingId,
+      mutate: record => applyMeetingChange(record, requested, {actorId, reschedule}),
+    });
+    return staged.apply;
+  };
 }
 
 module.exports = updateRoute;

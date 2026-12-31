@@ -32,6 +32,7 @@ type MeetingManagementModalProps = {
     selectedMatchmakerId?: string,
   ) => void;
   meetingTrackingPartnerId: string;
+  isEditingMeeting?: boolean;
 };
 
 const MeetingManagementModal = ({
@@ -47,6 +48,7 @@ const MeetingManagementModal = ({
   allProfiles,
   buildPartnerOptions,
   meetingTrackingPartnerId,
+  isEditingMeeting = false,
 }: MeetingManagementModalProps) => {
   const {isRTL} = useLanguage();
   const {
@@ -74,6 +76,7 @@ const MeetingManagementModal = ({
     showMessage,
     t,
   } = useMeetingForm({
+    isEditingMeeting,
     currentCard,
     setCurrentCard,
     canManageMeetings,

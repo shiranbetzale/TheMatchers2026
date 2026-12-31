@@ -46,7 +46,7 @@ async function seedAdmin({env = process.env, backendDir} = {}) {
   adminUser.email = admin.email;
   adminUser.role = 'admin';
   adminUser.isActive = true;
-  adminUser.setPassword(admin.password);
+  await adminUser.setPassword(admin.password);
 
   await adminUser.save();
 

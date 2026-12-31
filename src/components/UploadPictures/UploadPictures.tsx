@@ -44,6 +44,10 @@ const UploadPictures = (props: UploadPicturesType) => {
         />
       </View>
 
+      {onSelect && images.length ? (
+        <CustomText text="defaultImageHint" customStyle={styles.hint} />
+      ) : null}
+
       <UploadPicturesGrid
         images={images}
         t={t}
@@ -55,10 +59,6 @@ const UploadPictures = (props: UploadPicturesType) => {
         selectedIndex={selectedIndex}
         onSelect={onSelect}
       />
-
-      {onSelect && images.length ? (
-        <CustomText text="defaultImageHint" customStyle={styles.hint} />
-      ) : null}
 
       {error ? (
         <CustomText text={error} customStyle={styles.errorText} />

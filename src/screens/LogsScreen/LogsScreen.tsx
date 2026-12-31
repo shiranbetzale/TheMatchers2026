@@ -7,6 +7,7 @@ import Clipboard from '@react-native-clipboard/clipboard';
 import CustomText from '../../components/CustomText/CustomText';
 import CustomButton from '../../components/CustomButton/CustomButton';
 import CopyIcon from '../../components/CopyIcon/CopyIcon';
+import LegalLinks from '../../components/LegalLinks/LegalLinks';
 import HomeScreen from '../HomeScreen/HomeScreen';
 import WhiteCard from '../../components/WhiteCard/WhiteCard';
 import api from '../../services/api';
@@ -15,16 +16,46 @@ import {useLanguage} from '../../utils/LanguageProvider';
 import {useMessage} from '../../utils/MessageProvider';
 import {styles} from './LogsScreen.style';
 
+// New records carry a role and a pseudonymous reference to the account. Older
+// records also carry a name and a phone number. Those fields are never read,
+// stored in state, searched or shown, so legacy records expose nothing.
 type LogItem = {
   id?: string;
   _id?: string;
   action?: string;
   message?: string;
-  userName?: string;
-  userPhone?: string;
+  userRef?: string;
+  userRole?: string;
   createdAt?: string;
   timestamp?: string;
   metadata?: Record<string, unknown>;
+};
+
+type Translate = (key: string) => string;
+
+const ROLE_LABEL_KEYS: Record<string, string> = {
+  admin: 'logsRoleAdmin',
+  matchmaker: 'logsRoleMatchmaker',
+  user: 'logsRoleCandidate',
+};
+
+// Empty for legacy records, which carry no role.
+const getRoleLabel = (item: LogItem, t: Translate) => {
+  if (!item.userRole) {
+    return '';
+  }
+
+  return t(ROLE_LABEL_KEYS[item.userRole] ?? 'logsRoleUnknown');
+};
+
+// The reference is shown isolated left-to-right, so it reads the same in RTL.
+const getUserLabel = (item: LogItem, t: Translate) => {
+  const roleLabel = getRoleLabel(item, t);
+  const refLabel = item.userRef
+    ? `${t('logsUserRef')}: \u2066${item.userRef}\u2069`
+    : t('logsUserNotRecorded');
+
+  return [roleLabel, refLabel].filter(Boolean).join(' · ');
 };
 
 const getLogId = (item: LogItem, index: number) =>
@@ -64,13 +95,15 @@ const buildLogEntryText = (
     .filter(Boolean)
     .join('\n');
 
-const matchesSearch = (item: LogItem, query: string) => {
+// Searches only the action, message, status and the non-personal user fields.
+const matchesSearch = (item: LogItem, query: string, t: Translate) => {
   const statusCode = getStatusCode(item);
   const haystack = [
     item.action,
     item.message,
-    item.userName,
-    item.userPhone,
+    getRoleLabel(item, t),
+    item.userRole,
+    item.userRef,
     statusCode != null ? String(statusCode) : '',
   ]
     .join(' ')
@@ -88,8 +121,8 @@ const LogsScreen = () => {
 
   const filteredLogs = useMemo(() => {
     const query = searchQuery.trim();
-    return query ? logs.filter(item => matchesSearch(item, query)) : logs;
-  }, [logs, searchQuery]);
+    return query ? logs.filter(item => matchesSearch(item, query, t)) : logs;
+  }, [logs, searchQuery, t]);
 
   const handleCopyEntry = useCallback(
     (item: LogItem, createdAt: string | undefined, userLabel: string) => {
@@ -157,11 +190,10 @@ const LogsScreen = () => {
           refreshing={isRefreshing}
           onRefresh={fetchLogs}
           contentContainerStyle={styles.listContent}
+          ListFooterComponent={<LegalLinks />}
           renderItem={({item}) => {
             const createdAt = item.createdAt || item.timestamp;
-            const userLabel = [item.userName, item.userPhone]
-              .filter(Boolean)
-              .join(' · ');
+            const userLabel = getUserLabel(item, t);
             const statusCode = getStatusCode(item);
             const isSuccessStatus =
               statusCode !== null && statusCode >= 200 && statusCode < 300;

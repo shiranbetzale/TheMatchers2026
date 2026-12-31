@@ -28,7 +28,7 @@ export type MatchCardType = {
   isShowMoreInfo?: boolean;
   isImagePreviewEnabled?: boolean;
   isEmbedded?: boolean;
-  relationshipStatus?: 'engaged' | 'married';
+  relationshipStatus?: 'single' | 'engaged' | 'married';
   partnerName?: string;
   partnerProfileId?: string;
   collaborationMatchmaker?: string;

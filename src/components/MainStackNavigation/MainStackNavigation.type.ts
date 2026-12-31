@@ -23,11 +23,13 @@ export type RootStackParamList = {
         restoreToAvailable?: boolean;
         candidatePhone?: string;
         matchmakerPhone?: string;
+        fromChildrenList?: boolean;
       }
     | undefined;
   HomeScreen: undefined;
   MainScreen: {showCongratsAfterLogin?: boolean} | undefined;
   AllCardsScreen: {onlyMine?: boolean} | undefined;
+  ChildrenScreen: undefined;
   ArchiveScreen: undefined;
   ContactScreen: undefined;
   ContactRequestsScreen: undefined;

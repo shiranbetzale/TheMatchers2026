@@ -3,7 +3,7 @@ jest.mock('./api', () => ({
 }));
 
 import api from './api';
-import {uploadProfileImages} from './uploads';
+import {getImageUploadErrorKey, uploadProfileImages} from './uploads';
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -63,3 +63,60 @@ describe('uploadProfileImages', () => {
     ]);
   });
 });
+
+describe('uploadProfileImages profile scope', () => {
+  test('sends the profile id so the server can check access to that profile', async () => {
+    api.post.mockResolvedValue({data: {urls: ['https://storage.example.com/new.jpg']}});
+
+    await uploadProfileImages(
+      [{uri: 'file:///local/photo.jpg', fileName: 'photo.jpg', type: 'image/jpeg'}],
+      'profile 1/2',
+    );
+
+    expect(api.post).toHaveBeenCalledWith(
+      '/api/uploads/profile-images?profileId=profile%201%2F2',
+      expect.anything(),
+      expect.anything(),
+    );
+  });
+
+  test('uses the plain endpoint when no profile id is given', async () => {
+    api.post.mockResolvedValue({data: {urls: ['https://storage.example.com/new.jpg']}});
+
+    await uploadProfileImages([{uri: 'file:///local/photo.jpg', fileName: 'photo.jpg'}]);
+
+    expect(api.post).toHaveBeenCalledWith(
+      '/api/uploads/profile-images',
+      expect.anything(),
+      expect.anything(),
+    );
+  });
+});
+
+describe('getImageUploadErrorKey', () => {
+  const failed = (status, error) => ({response: {status, data: {error}}});
+
+  test('reports a connection problem when there is no response', () => {
+    expect(getImageUploadErrorKey(new Error('Network Error'))).toBe('errorImageNetwork');
+  });
+
+  test('reports an expired session on 401', () => {
+    expect(getImageUploadErrorKey(failed(401, undefined))).toBe('errorImageSessionExpired');
+  });
+
+  test.each([
+    ['profile_forbidden', 'errorImageForbidden'],
+    ['profile_not_found', 'profileNotFoundForUpdate'],
+    ['file_too_large', 'errorImageTooLarge'],
+    ['unsupported_file_type', 'errorImageUnsupportedType'],
+    ['too_many_files', 'errorImageTooMany'],
+    ['storage_not_configured', 'errorImageStorageNotConfigured'],
+  ])('maps the %s server error', (serverError, expectedKey) => {
+    expect(getImageUploadErrorKey(failed(400, serverError))).toBe(expectedKey);
+  });
+
+  test('falls back to the generic message for an unknown server failure', () => {
+    expect(getImageUploadErrorKey(failed(500, 'upload_failed'))).toBe('errorImageUpload');
+  });
+});
+

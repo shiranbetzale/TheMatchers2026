@@ -6,8 +6,20 @@ function createTestApp(path, router) {
   app.use(express.json());
   app.use(path, router);
   app.use((err, _req, res, _next) => {
-    res.status(err.status || 500).json({
-      error: err.message || 'server_error',
+    const status = err.status || 500;
+    // Mirrors server.js and middleware/errorHandler.js: a specific client-error
+    // code is returned as `error`. A 5xx returns only its fixed public code, or
+    // the generic code, never the error message.
+    if (status >= 500) {
+      res.status(status).json({
+        error: err.publicCode || 'server_error',
+        message: err.publicMessage,
+      });
+      return;
+    }
+    const code = typeof err.code === 'string' ? err.code : null;
+    res.status(status).json({
+      error: code || err.message || 'request_failed',
       field: err.field,
     });
   });
@@ -25,7 +37,7 @@ async function createAuthedUser(User, overrides = {}) {
   });
 
   if (typeof user.setPassword === 'function') {
-    user.setPassword('password123');
+    await user.setPassword('password123');
   }
 
   await user.save();
@@ -39,4 +51,16 @@ async function createAuthedUser(User, overrides = {}) {
   return {user, token};
 }
 
-module.exports = {createTestApp, createAuthedUser};
+// A candidate account holder, signed in through a matchmaker exactly as the
+// production candidate login issues the token.
+async function createCandidateSession(User, {matchmaker, phone}) {
+  const {createCandidateToken} = require('../routes/auth/tokens');
+  const token = createCandidateToken(matchmaker.user, phone);
+  return {
+    user: {id: `candidate-${String(phone).replace(/\D/g, '')}`, phone},
+    matchmaker,
+    token,
+  };
+}
+
+module.exports = {createTestApp, createAuthedUser, createCandidateSession};

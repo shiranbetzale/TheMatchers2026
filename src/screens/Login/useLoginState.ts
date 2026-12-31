@@ -1,10 +1,11 @@
 import {useEffect, useMemo, useState} from 'react';
 import {FirebaseAuthTypes} from '@react-native-firebase/auth';
-import {CommonActions, useNavigation} from '@react-navigation/native';
+import {useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {RootStackParamList} from '../../components/MainStackNavigation/MainStackNavigation.type';
-import {getSessionRole, getSessionUser, isSessionValid} from '../../services/session';
+import {getSessionRole, isSessionValid} from '../../services/session';
 import {warmBackend} from '../../services/api';
+import {resetToHomeRoute} from '../../services/postLoginRoute';
 
 export type LoginMode = 'matchmaker' | 'candidate';
 
@@ -23,7 +24,8 @@ export const useLoginState = () => {
     useState(false);
   const [pendingCandidatePhone, setPendingCandidatePhone] = useState('');
   const [pendingMatchmakerPhone, setPendingMatchmakerPhone] = useState('');
-  const [isCandidateFallbackCode, setIsCandidateFallbackCode] = useState(false);
+  // Translation key of the error shown inside the verification modal, if any.
+  const [candidateSendErrorKey, setCandidateSendErrorKey] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
   const [candidateConfirmation, setCandidateConfirmation] =
     useState<FirebaseAuthTypes.ConfirmationResult | null>(null);
@@ -66,33 +68,13 @@ export const useLoginState = () => {
         return;
       }
 
-      const [sessionRole, sessionUser] = await Promise.all([
-        getSessionRole(),
-        getSessionUser(),
-      ]);
+      const sessionRole = await getSessionRole();
 
       if (!isMounted) {
         return;
       }
 
-      navigation.dispatch(
-        CommonActions.reset({
-          index: 0,
-          routes:
-            sessionRole === 'user'
-              ? [
-                  {
-                    name: 'Wizard',
-                    params: {
-                      mode: 'create',
-                      resetToken: Date.now(),
-                      candidatePhone: sessionUser?.phone,
-                    },
-                  },
-                ]
-              : [{name: 'MainScreen'}],
-        }),
-      );
+      resetToHomeRoute(navigation, sessionRole);
     };
 
     redirectActiveSession();
@@ -135,8 +117,8 @@ export const useLoginState = () => {
     setPendingCandidatePhone,
     pendingMatchmakerPhone,
     setPendingMatchmakerPhone,
-    isCandidateFallbackCode,
-    setIsCandidateFallbackCode,
+    candidateSendErrorKey,
+    setCandidateSendErrorKey,
     resendCooldown,
     setResendCooldown,
     candidateConfirmation,

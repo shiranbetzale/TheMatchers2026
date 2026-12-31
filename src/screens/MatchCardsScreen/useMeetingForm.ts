@@ -14,9 +14,11 @@ type UseMeetingFormArgs = {
   canManageMeetings: boolean;
   meetingTrackingPartnerId: string;
   onClose: () => void;
+  isEditingMeeting?: boolean;
 };
 
 export const useMeetingForm = ({
+  isEditingMeeting = false,
   currentCard,
   setCurrentCard,
   canManageMeetings,
@@ -137,6 +139,7 @@ export const useMeetingForm = ({
       meetingTrackingPartnerId,
       showMessage,
       t,
+      {reschedule: isEditingMeeting},
     );
 
   return {

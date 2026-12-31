@@ -16,7 +16,6 @@ type SingleCheckBoxProps = Option & {
 
 const CustomSingleCheckBox = (props: SingleCheckBoxProps) => {
   const {
-    id,
     isEditable = true,
     isSelected: initialIsSelected = false,
     isRTL = false,
