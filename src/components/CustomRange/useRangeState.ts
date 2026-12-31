@@ -61,22 +61,32 @@ export const useRangeState = ({
     nextInputValues[index] = digitsOnly;
     setInputValues(nextInputValues);
 
-    if (!digitsOnly) {
-      return;
-    }
+    const typedNumber = Number(digitsOnly);
 
-    const nextNumber = Number(digitsOnly);
-
-    if (!Number.isFinite(nextNumber)) {
+    // A partly typed number is often out of bounds ("2" on the way to "25"), so
+    // only a value that fits as it stands is applied while typing.
+    if (!digitsOnly || clampValue(typedNumber, index) !== typedNumber) {
       return;
     }
 
     const nextValues = [...rangeValues];
-    nextValues[index] = clampValue(nextNumber, index);
+    nextValues[index] = typedNumber;
     handleRangeChange(nextValues);
   };
 
-  const commitInputValue = () => {
+  const commitInputValue = (index: 0 | 1) => {
+    const typedValue = inputValues[index];
+    const nextValues = [...rangeValues];
+
+    if (typedValue) {
+      nextValues[index] = clampValue(Number(typedValue), index);
+    }
+
+    if (nextValues[index] !== rangeValues[index]) {
+      handleRangeChange(nextValues);
+      return;
+    }
+
     setInputValues(rangeValues.map(item => String(item)));
   };
 

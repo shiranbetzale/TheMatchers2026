@@ -76,7 +76,7 @@ const CustomCollapse = (props: CustomCollapseType) => {
       extraData={{expandedSections, lockedSectionTitles}}
       keyExtractor={(item, index) => item.id ?? index}
       removeClippedSubviews={false}
-      keyboardShouldPersistTaps="always"
+      keyboardShouldPersistTaps="handled"
       stickySectionHeadersEnabled={false}
       showsVerticalScrollIndicator={false}
       ListHeaderComponent={

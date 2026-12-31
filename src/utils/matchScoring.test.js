@@ -147,7 +147,7 @@ describe('buildAiSortedMatches', () => {
     expect(ids).toContain('f1');
   });
 
-  test('ranks by both profiles and applies the 70% cutoff', () => {
+  test('ranks by both profiles and applies the 50% cutoff', () => {
     const self = {...baseMale, matchStatus: ['1'], status: 'single', city: 'חיפה'};
     const other = {...baseFemale, status: 'single', matchStatus: ['1'], city: 'חיפה'};
     const profiles = [
@@ -161,6 +161,7 @@ describe('buildAiSortedMatches', () => {
     expect(scores(buildAiSortedMatches(currentCard, profiles))).toEqual([
       ['best', 75],
       ['good', 72],
+      ['below', 67],
     ]);
     expect(scores(buildAiSortedMatches(currentCard, profiles, {minScore: 0})))
       .toContainEqual(['below', 67]);

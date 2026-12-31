@@ -11,7 +11,7 @@ import {
 } from './normalize';
 import {isBasicMatchCompatible} from './basicCompatibility';
 
-export const MIN_VISIBLE_MATCH_SCORE = 70;
+export const MIN_VISIBLE_MATCH_SCORE = 50;
 
 export const scoreMatchProfiles = (
   currentProfile: any,

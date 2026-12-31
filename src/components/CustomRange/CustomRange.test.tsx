@@ -156,4 +156,45 @@ describe('CustomRange', () => {
       '10',
     ]);
   });
+
+  it('lets a multi-digit number be typed one digit at a time', async () => {
+    const onChange = jest.fn();
+    await render(
+      <CustomRange
+        minRange={18}
+        maxRange={90}
+        step={1}
+        text="range"
+        value={[20, 40]}
+        onChange={onChange}
+      />,
+    );
+
+    await fireEvent.changeText(getAllByType(TextInput)[0], '2');
+    expect(getAllByType(TextInput)[0].props.value).toBe('2');
+    expect(onChange).not.toHaveBeenCalled();
+
+    await fireEvent.changeText(getAllByType(TextInput)[0], '25');
+    expect(onChange).toHaveBeenCalledWith([25, 40]);
+  });
+
+  it('clamps an out of bounds number once the input is left', async () => {
+    const onChange = jest.fn();
+    await render(
+      <CustomRange
+        minRange={18}
+        maxRange={90}
+        step={1}
+        text="range"
+        value={[20, 40]}
+        onChange={onChange}
+      />,
+    );
+
+    await fireEvent.changeText(getAllByType(TextInput)[1], '99');
+    await fireEvent(getAllByType(TextInput)[1], 'blur');
+
+    expect(onChange).toHaveBeenCalledWith([20, 90]);
+    expect(getAllByType(TextInput)[1].props.value).toBe('90');
+  });
 });

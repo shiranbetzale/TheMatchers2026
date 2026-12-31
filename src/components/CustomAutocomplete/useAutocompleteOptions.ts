@@ -83,6 +83,20 @@ export const useAutocompleteOptions = ({
     );
   }, [autocompleteSource, options, remoteOptions, valueText]);
 
+  // Hiding the keyboard (Android back button) leaves the input focused.
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+
+    const subscription = Keyboard.addListener('keyboardDidHide', () => {
+      inputRef.current?.blur();
+      setIsOpen(false);
+    });
+
+    return () => subscription.remove();
+  }, [isOpen]);
+
   const handleSelect = (option: Option) => {
     const selectedLabel = String(option.label || '');
 

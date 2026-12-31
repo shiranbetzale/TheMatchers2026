@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useState} from 'react';
 import {ScrollView, View} from 'react-native';
 import generateField from '../../utils/GenerateField';
 import CustomButton from '../CustomButton/CustomButton';
@@ -28,6 +28,9 @@ const CustomFilter = (props: CustomFilterType) => {
     onReset,
   });
 
+  // Some fields keep their own state, so a reset has to remount them.
+  const [resetCount, setResetCount] = useState(0);
+
   return (
     <View style={styles.container}>
       <View style={styles.panel}>
@@ -39,12 +42,14 @@ const CustomFilter = (props: CustomFilterType) => {
           style={styles.fieldsScroll}
           contentContainerStyle={styles.fields}
           keyboardShouldPersistTaps="handled">
-          {filterFields.map(field => (
+          {filterFields.map((field, index) => (
             <View
-              key={field.id}
+              key={`${field.id}_${resetCount}`}
               style={[
                 styles.filterField,
                 field.fieldType === 'range' && styles.rangeField,
+                // A suggestion list must cover the fields under it.
+                {zIndex: filterFields.length - index},
               ]}>
               {generateField(field)}
             </View>
@@ -63,7 +68,10 @@ const CustomFilter = (props: CustomFilterType) => {
             customStyle={styles.resetButton}
             customTextStyle={styles.resetButtonText}
             text="reset"
-            onPress={handleReset}
+            onPress={() => {
+              handleReset();
+              setResetCount(count => count + 1);
+            }}
           />
         </View>
       </View>

@@ -80,6 +80,11 @@ export const AllCardsContent = ({
     </WhiteCard>
   );
 
+  // An open filter or sort panel has the screen to itself.
+  if (isMenuOpen) {
+    return null;
+  }
+
   return (
     <View style={styles.container}>
       <WhiteCard customStyle={styles.headerCard}>
@@ -98,37 +103,31 @@ export const AllCardsContent = ({
           />
         </View>
 
-        {!isMenuOpen && (
-          <CardsSummary
-            total={cards.length}
-            maleCount={maleCount}
-            femaleCount={femaleCount}
-            isRTL={isRTL}
-          />
-        )}
+        <CardsSummary
+          total={cards.length}
+          maleCount={maleCount}
+          femaleCount={femaleCount}
+          isRTL={isRTL}
+        />
       </WhiteCard>
 
-      {!isMenuOpen ? (
-        <>
-          {!hasLoaded ? (
-            <CardsLoadingState />
-          ) : cards.length === 0 ? (
-            <View style={styles.emptyStateCard}>
-              <CustomText text={emptyStateKey} customStyle={FontsStyle.text} />
-            </View>
-          ) : (
-            <FlatList
-              data={cards}
-              keyExtractor={(card, index) =>
-                card.profileId || card.phone || String(index)
-              }
-              renderItem={renderCard}
-              scrollEnabled={false}
-              contentContainerStyle={styles.cardsList}
-            />
-          )}
-        </>
-      ) : null}
+      {!hasLoaded ? (
+        <CardsLoadingState />
+      ) : cards.length === 0 ? (
+        <View style={styles.emptyStateCard}>
+          <CustomText text={emptyStateKey} customStyle={FontsStyle.text} />
+        </View>
+      ) : (
+        <FlatList
+          data={cards}
+          keyExtractor={(card, index) =>
+            card.profileId || card.phone || String(index)
+          }
+          renderItem={renderCard}
+          scrollEnabled={false}
+          contentContainerStyle={styles.cardsList}
+        />
+      )}
     </View>
   );
 };

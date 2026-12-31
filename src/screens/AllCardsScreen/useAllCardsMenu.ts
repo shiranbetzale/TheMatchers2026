@@ -39,7 +39,6 @@ export const useAllCardsMenu = () => {
 
   const resetFilter = () => {
     setFilterValues({});
-    closeMenus();
   };
 
   const applySort = (value: CardsSortValue) => {
@@ -49,7 +48,6 @@ export const useAllCardsMenu = () => {
 
   const resetSort = () => {
     setSortValue('');
-    closeMenus();
   };
 
   const isMenuOpen = isShowFilter || isShowOrderBy;

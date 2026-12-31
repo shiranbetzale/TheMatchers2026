@@ -14,7 +14,7 @@ type RangeStepperProps = {
   onDecrease: () => void;
   onIncrease: () => void;
   onChangeInput: (index: 0 | 1, value: string) => void;
-  onBlurInput: () => void;
+  onBlurInput: (index: 0 | 1) => void;
 };
 
 const RangeStepper = ({
@@ -39,7 +39,7 @@ const RangeStepper = ({
     <TextInput
       value={inputValue ?? String(value)}
       onChangeText={nextValue => onChangeInput(index, nextValue)}
-      onBlur={onBlurInput}
+      onBlur={() => onBlurInput(index)}
       keyboardType="number-pad"
       inputMode="numeric"
       selectTextOnFocus

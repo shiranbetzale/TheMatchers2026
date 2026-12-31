@@ -129,10 +129,19 @@ export const isFieldVisible = (
   field: FormField,
   values: Record<string, string>,
   fields: FormField[],
-) => {
+): boolean => {
   if (!field.condition?.length) {
     return true;
   }
 
-  return isConditionListMatched(field.condition, values, fields);
+  // A condition on a hidden field does not count: its answer is left over from
+  // an earlier choice, e.g. custody details after the status became widowed.
+  return field.condition.some(condition => {
+    const parent = fields.find(item => item.id === condition.fieldId);
+
+    return (
+      (!parent || isFieldVisible(parent, values, fields)) &&
+      isSingleConditionMatched(condition, values, fields)
+    );
+  });
 };

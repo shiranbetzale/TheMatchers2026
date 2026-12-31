@@ -2,7 +2,7 @@ import React from 'react';
 import CustomButton from '../CustomButton/CustomButton';
 import CustomModal from '../CustomModal/CustomModal';
 import CloseIcon from '../CloseIcon/CloseIcon';
-import {View} from 'react-native';
+import {Keyboard, View} from 'react-native';
 import {styles} from './CustomSelect.style';
 import {CustomSelectType} from './CustomSelect.type';
 import CustomText from '../CustomText/CustomText';
@@ -74,7 +74,11 @@ const CustomSelect = (props: CustomSelectType) => {
         ]}
         activeOpacity={0.8}
         disabled={!isEditable}
-        onPress={() => setIsOpen(true)}>
+        onPress={() => {
+          // Otherwise a focused text input gets focus back when the list closes.
+          Keyboard.dismiss();
+          setIsOpen(true);
+        }}>
         <View style={[styles.selectContent, isRTL && styles.rowReverse]}>
           <CustomText
             text={displayOption?.label || value || 'selectPlaceholder'}

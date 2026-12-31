@@ -131,7 +131,6 @@ export const useArchiveFilters = (archivedCards: MatchCardType[]) => {
 
   const resetFilter = () => {
     setFilterValues({});
-    closeMenus();
   };
 
   const applySort = (value: CardsSortValue) => {
@@ -141,7 +140,6 @@ export const useArchiveFilters = (archivedCards: MatchCardType[]) => {
 
   const resetSort = () => {
     setSortValue('');
-    closeMenus();
   };
 
   const isMenuOpen = isShowFilter || isShowOrderBy;
