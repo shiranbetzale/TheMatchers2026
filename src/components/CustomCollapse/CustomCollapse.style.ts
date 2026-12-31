@@ -42,6 +42,8 @@ export const styles = StyleSheet.create({
   autocompleteCard: {
     zIndex: 50,
     elevation: 12,
+    // The elevation is only for draw order; its shadow would set this card apart.
+    shadowColor: 'transparent',
   },
   collapseBtn: {
     ...CardBorderStyle,

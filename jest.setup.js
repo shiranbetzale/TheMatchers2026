@@ -4,6 +4,10 @@ global.__DEV__ = true;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-jwt-secret';
 
+if (/[\\/]backend[\\/]/.test(expect.getState().testPath)) {
+  require('./backend/testUtils/supertestPorts');
+}
+
 // Returns undefined-resolving jest.fn()s for any method that isn't explicitly
 // stubbed, so third-party native SDKs (Firebase, Notifee, ...) don't crash
 // tests just because some method they expose wasn't anticipated here.
