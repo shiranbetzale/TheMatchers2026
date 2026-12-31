@@ -1,5 +1,6 @@
 import {act, renderHook} from '@testing-library/react-native';
 import {useWizardSubmit} from './useWizardSubmit';
+import {getWizardValuesFromProfile} from './Wizard.helpers';
 import api from '../../services/api';
 import {clearSession, endSession, getSessionRole} from '../../services/session';
 import {clearCandidateWizardDraft} from '../../services/wizardDraft';
@@ -247,5 +248,81 @@ describe('useWizardSubmit session failures', () => {
       expect.objectContaining({candidatePermissionConfirmed: true}),
     );
     expect(endSession).not.toHaveBeenCalled();
+  });
+});
+
+describe('useWizardSubmit partner children count', () => {
+  const mockPut = api.put as jest.Mock;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (getSessionRole as jest.Mock).mockResolvedValue('matchmaker');
+    mockPost.mockResolvedValue({});
+    mockPut.mockResolvedValue({});
+  });
+
+  const save = async (
+    isEditMode: boolean,
+    values: Record<string, string>,
+  ) => {
+    const {hook} = await setup({
+      formValues: {...baseValues, ...values},
+      isEditMode,
+      resolveEditProfileIdForSave: async () => 'p1',
+    });
+    await submit(hook);
+
+    return isEditMode ? mockPut.mock.calls[0][1] : mockPost.mock.calls[0][1];
+  };
+
+  const applicable = {
+    matchStatus: '["2","5"]',
+    matchCountOfChildren: '[0,3]',
+  };
+  const stale = {matchStatus: '["1","2"]', matchCountOfChildren: '[0,3]'};
+
+  test.each([false, true])(
+    'sends the count with a "with children" status (edit: %s)',
+    async isEditMode => {
+      const payload = await save(isEditMode, applicable);
+
+      expect(payload.matchCountOfChildren).toEqual([0, 3]);
+    },
+  );
+
+  test('create leaves out a stale count', async () => {
+    const payload = await save(false, stale);
+
+    expect(payload).not.toHaveProperty('matchCountOfChildren');
+  });
+
+  test.each([
+    stale,
+    {matchStatus: '[]', matchCountOfChildren: ''},
+    {matchStatus: '["3"]', matchCountOfChildren: ''},
+  ])('edit clears the stored count: %j', async values => {
+    const payload = await save(true, values);
+
+    expect(payload.matchCountOfChildren).toBe('');
+  });
+
+  test.each([
+    [['4'], [0, 3]],
+    [['1', '3'], ''],
+  ])('edit of a saved card with statuses %j sends %j', async (matchStatus, sent) => {
+    const loaded = getWizardValuesFromProfile({
+      ...baseValues,
+      matchStatus,
+      matchCountOfChildren: [0, 3],
+    });
+    const payload = await save(true, loaded as Record<string, string>);
+
+    expect(payload.matchCountOfChildren).toEqual(sent);
+  });
+
+  test('edit does not mention a count the card never had', async () => {
+    const payload = await save(true, {matchStatus: '["1"]'});
+
+    expect(payload).not.toHaveProperty('matchCountOfChildren');
   });
 });

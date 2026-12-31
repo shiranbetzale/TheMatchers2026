@@ -1,3 +1,4 @@
+import {isChildrenCountApplicable} from '../MatchFormFields/childrenCount';
 import {STATUS_MAP, HASHKAFA_MAP, ZEREM_MAP, AREA_MAP} from './maps';
 import {
   normalizeId,
@@ -49,7 +50,10 @@ export const scoreOneWay = (source: any, target: any) => {
 
   const targetStatus = normalizeId(target.status, STATUS_MAP);
   const targetChildren = Number(target.countOfChildren);
-  const childrenRange = parseRange(source.matchCountOfChildren);
+  // A count left over from an earlier status selection is ignored.
+  const childrenRange = isChildrenCountApplicable(source)
+    ? parseRange(source.matchCountOfChildren)
+    : null;
 
   if (
     (targetStatus === '4' || targetStatus === '5') &&

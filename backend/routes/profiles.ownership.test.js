@@ -392,3 +392,161 @@ describe('candidate permission is confirmed for every new candidate', () => {
     expect(response.status).toBe(201);
   });
 });
+
+describe('emptying a stale partner children count', () => {
+  const setup = async (matchStatus = ['1', '2']) => {
+    const assigned = await account('matchmaker');
+    const collaborator = await account('matchmaker');
+    const profile = await storeProfile({
+      assignedMatchmaker: assigned.user.id,
+      collaborationMatchmaker: collaborator.user.id,
+      city: 'בני ברק',
+      matchStatus,
+      matchCountOfChildren: [0, 3],
+    });
+    return {collaborator, profile};
+  };
+
+  const stored = async profile => Profile.findById(profile.id);
+
+  const expectRefused = async (response, profile, status = 403) => {
+    expect(response.status).toBe(status);
+    const after = await stored(profile);
+    expect(after.matchCountOfChildren).toEqual([0, 3]);
+    expect(after.city).toBe('בני ברק');
+  };
+
+  test.each([[['1', '2']], [['3']], [[]], [undefined], [['single', 'divorced']]])(
+    'a collaborator may empty it when the stored statuses are %j',
+    async matchStatus => {
+      const {collaborator, profile} = await setup(matchStatus ?? null);
+
+      const response = await editAs(collaborator.token, profile.id, {
+        matchCountOfChildren: '',
+      });
+
+      expect(response.status).toBe(200);
+      expect((await stored(profile)).matchCountOfChildren).toBe('');
+    },
+  );
+
+  test.each([
+    [['4']],
+    [['5']],
+    [['1', '4']],
+    [['widowerWithChildren']],
+    [[5]],
+    ['["4"]'],
+    ['2,4'],
+    [['אלמן +']],
+    [['widowedWithChildrenStatus']],
+    [[{id: 4}]],
+  ])('stays protected when the stored statuses are %j', async matchStatus => {
+    const {collaborator, profile} = await setup(matchStatus);
+
+    const response = await editAs(collaborator.token, profile.id, {
+      matchCountOfChildren: '',
+    });
+
+    await expectRefused(response, profile);
+  });
+
+  test.each([[null], [[]], [0], [' '], [false], [{}], [[0, 10]], ['[0,10]']])(
+    'only an empty string is accepted, not %j',
+    async value => {
+      const {collaborator, profile} = await setup();
+
+      const response = await editAs(collaborator.token, profile.id, {
+        matchCountOfChildren: value,
+      });
+
+      await expectRefused(response, profile);
+    },
+  );
+
+  test.each([
+    {city: 'חיפה'},
+    {fullName: 'שם אחר'},
+    {phone: '0503777777'},
+    {matchStatus: ['4']},
+    {matchRangeAges: [18, 90]},
+    {images: []},
+  ])('the cleanup cannot carry another personal change: %j', async extra => {
+    const {collaborator, profile} = await setup();
+
+    const response = await editAs(collaborator.token, profile.id, {
+      matchCountOfChildren: '',
+      ...extra,
+    });
+
+    await expectRefused(response, profile);
+  });
+
+  test('statuses sent with the request cannot unlock an applicable count', async () => {
+    const {collaborator, profile} = await setup(['4']);
+
+    const response = await editAs(collaborator.token, profile.id, {
+      matchStatus: ['1'],
+      matchCountOfChildren: '',
+    });
+
+    await expectRefused(response, profile);
+  });
+
+  test('ownership and assignment fields sent along are ignored', async () => {
+    const {collaborator, profile} = await setup();
+
+    const response = await editAs(collaborator.token, profile.id, {
+      matchCountOfChildren: '',
+      ownerUserId: collaborator.user.id,
+      _id: 'another',
+      assignedMatchmaker: '',
+    });
+
+    expect(response.status).toBeLessThan(500);
+    const after = await stored(profile);
+    expect(after.ownerUserId).toBe('');
+    expect(after.assignedMatchmaker).toBe(profile.assignedMatchmaker);
+  });
+
+  test.each(['matchmaker', 'user'])(
+    'an unrelated %s cannot edit the profile at all',
+    async role => {
+      const {profile} = await setup();
+      const stranger = await account(role);
+
+      const response = await editAs(stranger.token, profile.id, {
+        matchCountOfChildren: '',
+      });
+
+      await expectRefused(response, profile);
+    },
+  );
+
+  test('a request without a session is rejected', async () => {
+    const {profile} = await setup();
+
+    const response = await request(app)
+      .put(`/api/profiles/${profile.id}`)
+      .send({matchCountOfChildren: ''});
+
+    await expectRefused(response, profile, 401);
+  });
+
+  // Older app versions re-send the stored count unchanged, or leave it out.
+  test.each([{matchCountOfChildren: [0, 3]}, {}])(
+    'a collaborator using an older app can still save: %j',
+    async body => {
+      const {collaborator, profile} = await setup(['2']);
+
+      const response = await editAs(collaborator.token, profile.id, {
+        city: 'בני ברק',
+        matchStatus: ['2'],
+        ...body,
+      });
+
+      expect(response.status).toBe(200);
+      expect((await stored(profile)).matchCountOfChildren).toEqual([0, 3]);
+    },
+  );
+});

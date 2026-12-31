@@ -1,5 +1,6 @@
 import React, {useEffect, useMemo} from 'react';
 import matchFormArray from '../../utils/MatchFormFields';
+import {isChildrenCountApplicable} from '../../utils/MatchFormFields/childrenCount';
 import CustomCollapse from '../../components/CustomCollapse/CustomCollapse';
 import {groupBy} from '../../utils/generalFunction';
 import {CollapseSingleType} from '../../components/CustomCollapse/CustomCollapse.type';
@@ -64,6 +65,15 @@ const Step2Screen = (props: WizardStepComponentProps) => {
       onChange('matchIsWantCohen', '');
     }
   }, [onChange, shouldHideCohenPreference, values.matchIsWantCohen]);
+
+  const hasStaleChildrenCount =
+    Boolean(values.matchCountOfChildren) && !isChildrenCountApplicable(values);
+
+  useEffect(() => {
+    if (hasStaleChildrenCount) {
+      onChange('matchCountOfChildren', '');
+    }
+  }, [hasStaleChildrenCount, onChange]);
 
   const lockedSectionTitles = useMemo(() => {
     const lockedTitles: string[] = [];

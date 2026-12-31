@@ -13,6 +13,7 @@ import {
 import {RootStackParamList} from '../MainStackNavigation/MainStackNavigation.type';
 import {WizardFormValues} from './Wizard.type';
 import {buildProfilePayload, normalizeName} from './Wizard.helpers';
+import {isChildrenCountApplicable} from '../../utils/MatchFormFields/childrenCount';
 
 type WizardNavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -166,6 +167,17 @@ export const useWizardSubmit = ({
         payload.partnerName = '';
         payload.partnerProfileId = undefined;
         payload.partnerOutsideApp = false;
+      }
+
+      // An update keeps every field it does not mention, so a count that no
+      // longer applies is cleared explicitly. The key is present only when the
+      // card had a count.
+      if (
+        isEditMode &&
+        formValues.matchCountOfChildren !== undefined &&
+        !isChildrenCountApplicable(formValues)
+      ) {
+        payload.matchCountOfChildren = '';
       }
 
       if (isEditMode) {

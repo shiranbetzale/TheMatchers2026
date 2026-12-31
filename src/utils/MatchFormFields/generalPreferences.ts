@@ -93,8 +93,8 @@ export const generalPreferenceFields: FormField[] = [
     ],
     collapseTitle: 'generalDetails',
   },
-  // Placed directly under the status field. Shown for widowed or divorced
-  // partners (with or without children).
+  // Placed directly under the status field. Shown only when a "with children"
+  // status (4 or 5) is selected.
   {
     id: 'matchCountOfChildren',
     text: 'maxChildren',
@@ -103,8 +103,6 @@ export const generalPreferenceFields: FormField[] = [
     maxRange: 10,
     step: 1,
     condition: [
-      {fieldId: 'matchStatus', value: '2'},
-      {fieldId: 'matchStatus', value: '3'},
       {fieldId: 'matchStatus', value: '4'},
       {fieldId: 'matchStatus', value: '5'},
     ],

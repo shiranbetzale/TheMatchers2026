@@ -1,4 +1,5 @@
 import {normalizeWizardFieldValue} from '../../../utils/formCompletion';
+import {isChildrenCountApplicable} from '../../../utils/MatchFormFields/childrenCount';
 import {WizardFormValues} from '../Wizard.type';
 import {normalizeGenderForPayload, normalizeStatusForPayload} from './genderStatus';
 
@@ -82,6 +83,10 @@ export const buildProfilePayload = (
     payload.partnerProfileId = undefined;
     payload.partnerOutsideApp = false;
     payload.collaborationMatchmaker = undefined;
+  }
+
+  if (!isChildrenCountApplicable(values)) {
+    delete payload.matchCountOfChildren;
   }
 
   delete payload.isEngaged;

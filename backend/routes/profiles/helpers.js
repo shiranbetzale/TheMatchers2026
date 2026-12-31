@@ -125,12 +125,31 @@ function canEditPersonalFields(user, profile) {
   );
 }
 
+// Partner statuses without children, as stored by current and older app versions.
+const WITHOUT_CHILDREN_STATUSES = new Set([
+  '1', '2', '3', 'single', 'widower', 'divorced',
+]);
+
+// The app empties the partner children count when no "with children" status is
+// selected. Emptying a count that already has no effect is not a personal edit.
+// Any stored status that is not recognized keeps the count protected.
+function isStaleChildrenCountCleanup(key, profile, updates) {
+  if (key !== 'matchCountOfChildren' || updates[key] !== '') {
+    return false;
+  }
+
+  return []
+    .concat(profile.matchStatus || [])
+    .every(status => WITHOUT_CHILDREN_STATUSES.has(String(status)));
+}
+
 // Returns the personal fields an update would change. Compared by value, because
 // the wizard re-sends every field on each save, unchanged ones included.
 function personalFieldChanges(profile, updates) {
   return Object.keys(updates).filter(
     key =>
       !LIFECYCLE_AND_PAIR_FIELDS.has(key) &&
+      !isStaleChildrenCountCleanup(key, profile, updates) &&
       JSON.stringify(updates[key] ?? null) !==
         JSON.stringify(profile[key] ?? null),
   );

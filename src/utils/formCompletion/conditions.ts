@@ -90,6 +90,16 @@ export const getSelectedConditionValue = (
     return multiValue.flatMap(item => {
       const option = findFieldOptionByValue(field, item);
 
+      // A selection whose option is hidden from the user does not count.
+      if (
+        option?.hideWhen?.length &&
+        option.hideWhen.every(condition =>
+          isSingleConditionMatched(condition, values, fields),
+        )
+      ) {
+        return [];
+      }
+
       return option ? [String(option.id), option.label, option.name] : [item];
     });
   }
