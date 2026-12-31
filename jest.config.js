@@ -1,6 +1,9 @@
 module.exports = {
   preset: '@react-native/jest-preset',
   testEnvironment: 'node',
+  // The first render in a screen suite compiles its whole module graph. On a
+  // cold cache and a loaded machine that alone can pass Jest's 5s default.
+  testTimeout: 20000,
   globalSetup: '<rootDir>/jest.globalSetup.js',
   testMatch: [
     '<rootDir>/src/**/*.test.{js,jsx,ts,tsx}',

@@ -130,6 +130,7 @@
     "typescript": "6.0.3"
   },
   "overrides": {
+    "body-parser": "^2.4.0",
     "fast-xml-parser": "^5.7.0"
   },
   "engines": {
