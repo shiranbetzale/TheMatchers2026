@@ -1,3 +1,4 @@
+import {withApplicablePreferences} from '../MatchFormFields/applicablePreferences';
 import {isChildrenCountApplicable} from '../MatchFormFields/childrenCount';
 import {getMaritalStatusId} from '../maritalStatus';
 import {STATUS_MAP, HASHKAFA_MAP, ZEREM_MAP, AREA_MAP} from './maps';
@@ -22,7 +23,8 @@ import {
   isBaalTeshuva,
 } from './scoreHelpers';
 
-export const scoreOneWay = (source: any, target: any) => {
+export const scoreOneWay = (candidate: any, target: any) => {
+  const source: any = withApplicablePreferences(candidate);
   const result: ScoreResult = {score: 0, reasons: []};
 
   scoreRange(

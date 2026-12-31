@@ -1,6 +1,7 @@
 import React, {useEffect, useMemo} from 'react';
 import matchFormArray from '../../utils/MatchFormFields';
 import {isChildrenCountApplicable} from '../../utils/MatchFormFields/childrenCount';
+import {isCohenPreferenceHidden} from '../../utils/MatchFormFields/applicablePreferences';
 import CustomCollapse from '../../components/CustomCollapse/CustomCollapse';
 import {groupBy} from '../../utils/generalFunction';
 import {CollapseSingleType} from '../../components/CustomCollapse/CustomCollapse.type';
@@ -31,17 +32,7 @@ const Step2Screen = (props: WizardStepComponentProps) => {
         genderLabelTarget: partnerGender,
       }
     : values;
-  const isFemale =
-    genderOptionId === '2' || gender === 'female' || gender === 'נקבה';
-  const statusOptionId = String(values.statusOptionId || '').trim();
-  const status = String(values.status || '').trim();
-  const isDivorcedOrDivorcedWithChildren =
-    statusOptionId === '3' ||
-    statusOptionId === '5' ||
-    status === 'divorcedStatus' ||
-    status === 'divorcedWithChildrenStatus';
-  const shouldHideCohenPreference =
-    isFemale && isDivorcedOrDivorcedWithChildren;
+  const shouldHideCohenPreference = isCohenPreferenceHidden(values);
 
   const matchFormArrayBeforeFiltered: CollapseSingleType[] = useMemo(
     () => groupBy(matchFormArray, 'collapseTitle'),
